@@ -684,6 +684,7 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
     <a href="#jtrans" data-view="jtrans"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 11h14M9 17l-2 4M15 17l2 4M9 14h.01M15 14h.01"/></svg><span>日本交通</span></a>
     <a href="#jweather" data-view="jweather"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 17.6 9 3.5 3.5 0 1 1 17 16H7"/><path d="M8 19v.01M12 20v.01M16 19v.01"/></svg><span>日本天氣</span></a>
     <a href="#casi" data-view="casi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg><span>CASI 英文</span></a>
+    <a href="#travel" data-view="travel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 14h.01M12 14h.01M15 14h.01"/></svg><span>旅遊行事曆</span></a>
     <div class="devnav" aria-label="開發選項">
       <p class="navlabel">開發選項</p>
       <div class="navgrp">
@@ -1517,6 +1518,22 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
     <a class="b ghost" href="japan/weather.html" target="_blank" rel="noopener">在新分頁開啟</a>
   </div>
   <iframe class="jpframe" id="jwFrame" title="日本天氣圖"></iframe>
+</div>
+
+<!-- ============ 旅遊行事曆（Notion 發布頁，需密碼） ============ -->
+<div class="view fv" id="v-travel" hidden>
+  <div class="fvbar">
+    <h1>旅遊行事曆</h1><p>Notion「旅遊規劃神器」：機票、住宿與景點依日期排列。</p>
+    <a class="b ghost" id="tvOpen" href="#" target="_blank" rel="noopener" hidden>在新分頁開啟</a>
+    <button class="b ghost" id="tvOut" type="button" hidden>上鎖</button>
+  </div>
+  <div class="card vlogin" id="tvLock" style="margin:24px auto;max-width:420px;width:calc(100% - 32px)">
+    <h2>需要密碼</h2>
+    <div class="f"><label for="tvPass">密碼</label><input id="tvPass" type="password" autocomplete="off"></div>
+    <div class="btns"><button class="b pri" id="tvBtn" type="button">解鎖</button></div>
+    <p class="st" id="tvSt">輸入密碼後才會載入行事曆</p>
+  </div>
+  <iframe class="jpframe" id="tvFrame" title="旅遊行事曆（Notion）" hidden></iframe>
 </div>
 
 <!-- ============ CASI 英文常用句子（casi/casi.html） ============ -->
@@ -3301,7 +3318,7 @@ const hexAuth = (() => {
 })();
 
 const showView = (() => {
-  const VIEWS = ['crypto', 'scripts', 'todo', 'ski', 'airport', 'jtrans', 'jweather', 'casi', 'owner', 'chip', 'stock', 'fin', 'level', 'jp', 'vn'];
+  const VIEWS = ['crypto', 'scripts', 'todo', 'ski', 'airport', 'jtrans', 'jweather', 'casi', 'travel', 'owner', 'chip', 'stock', 'fin', 'level', 'jp', 'vn'];
   const DEV_VIEWS = ['chip', 'stock', 'fin', 'level', 'jp', 'vn'];
   const links = document.querySelectorAll('.side [data-view]');
   function showView(v) {
@@ -7573,6 +7590,46 @@ if (!$('v-airport').hidden) setTimeout(() => apTab(store.get('hexlab-ap-tab', 'm
   const show = v => { if (v === 'jtrans') tab(store.get('hexlab-jtrans', 'rail')); if (v === 'jweather') load($('jwFrame'), 'japan/weather.html'); if (v === 'casi') load($('casiFrame'), 'casi/casi.html'); };
   document.addEventListener('viewchange', e => show(e.detail));
   show(['jtrans', 'jweather', 'casi'].find(v => !$('v-' + v).hidden));   // 直接用網址開啟時，切換事件比這段程式更早發生
+})();
+// ================= 旅遊行事曆：Notion 發布頁以 iframe 嵌入，網址用密碼（PBKDF2 + AES-GCM）加密，解鎖後才載入 =================
+(() => {
+  const V = {"salt": "80fa0deb10b954bf10ce57f7c9074d0e", "iv": "d8b1e645063cdb1c8e90bd92", "ct": "6b2d6558be0e3b3568746a6359820ba091faf20f900b2e0dfb1c422914ee8e53e00de0b0f614cda2974d9709c4e371a62b020443a2c146bb56d5a95e1572427340a6855679bbeb654fe3a456b286d0829e61a971886884797592964ca6445273acea065b8da7d9beacaa8ff30692907c0e404557e199aeeac1658d4762ddf0434a1278480a864df5dce047e58227c4e34e2011a937a73847eac47f940bd0542483581106824377497ae6fe14153e085f4b4b11b3bf0ab6", "iter": 250000};
+  const KEY = 'hexlab-travel', subtle = crypto.subtle, enc = new TextEncoder();
+  const hb = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
+  const st = (t, err) => { const p = $('tvSt'); p.textContent = t; p.classList.toggle('err', !!err); };
+  async function decrypt(pw) {
+    const base = await subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const k = await subtle.deriveKey({ name: 'PBKDF2', salt: hb(V.salt), iterations: V.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return JSON.parse(new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: hb(V.iv) }, k, hb(V.ct))));
+  }
+  function open(u) {
+    $('tvLock').hidden = true; $('tvFrame').hidden = false; $('tvOpen').hidden = false; $('tvOut').hidden = false;
+    if ($('tvFrame').getAttribute('src') !== u.embed) $('tvFrame').src = u.embed;
+    $('tvOpen').href = u.page;
+  }
+  function lock() {
+    try { sessionStorage.removeItem(KEY); } catch (e) {}
+    $('tvFrame').removeAttribute('src'); $('tvFrame').hidden = true; $('tvOpen').hidden = true; $('tvOut').hidden = true;
+    $('tvLock').hidden = false; $('tvPass').value = ''; st('輸入密碼後才會載入行事曆');
+  }
+  async function go() {
+    const pw = $('tvPass').value;
+    if (!pw) return st('請輸入密碼', true);
+    $('tvBtn').disabled = true; st('驗證中…');
+    try { const u = await decrypt(pw); try { sessionStorage.setItem(KEY, JSON.stringify(u)); } catch (e) {} open(u); }
+    catch (e) { st('密碼錯誤', true); }
+    finally { $('tvBtn').disabled = false; }
+  }
+  $('tvBtn').addEventListener('click', go);
+  $('tvPass').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  $('tvOut').addEventListener('click', lock);
+  const show = v => {
+    if (v !== 'travel') return;
+    let u = null; try { u = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (u) open(u); else { lock(); setTimeout(() => $('tvPass').focus(), 50); }
+  };
+  document.addEventListener('viewchange', e => show(e.detail));
+  if (!$('v-travel').hidden) show('travel');
 })();
 </script>
 
