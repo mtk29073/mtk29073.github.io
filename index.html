@@ -1089,6 +1089,11 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
     </div>
     <div id="devOn" hidden class="row" style="align-items:center"><span class="note" style="flex:1">已開啟：左側多了台股策略回測、財務紀錄、我獨自升級、日文學習。重新整理網頁後會自動關閉。</span><button class="b" id="devOff">關閉開發選項</button></div>
     <p class="st" id="devSt">開啟後左側會多出三個項目</p>
+    <div id="devSoftBox" class="syncbox" hidden>
+      <h3>軟件專屬密碼</h3>
+      <p class="note">以下密碼都可以解鎖左側「軟件專屬」。清單以開發選項的密碼加密，網頁原始碼裡沒有明文。</p>
+      <ul id="devSoftList" style="margin:8px 0 0;padding-left:20px;font-family:var(--mono,monospace);font-size:15px;line-height:1.9"></ul>
+    </div>
     <div id="migBox" class="syncbox" hidden>
       <h3>轉換舊密碼的資料</h3>
       <p class="note">這個瀏覽器裡有用舊密碼加密的資料（<span id="migList"></span>）。輸入舊密碼一次，會改用新密碼重新加密，之後就不再需要舊密碼。</p>
@@ -4322,6 +4327,15 @@ const VN_DATA = {
     $('devForm').hidden = hexAuth.dev; $('devOn').hidden = !hexAuth.dev;
     $('devBtn').textContent = hexAuth.dev ? '開發選項（已開啟）' : '開發選項';
     $('devBtn').setAttribute('aria-pressed', hexAuth.dev);
+    showSoft();
+  }
+  // 軟件專屬的登入密碼清單：用開發選項的金鑰加密（hexAuth.seal），開啟開發選項後才解密顯示
+  const SOFT_PW = { v: 1, iv: '0ca1eecf40ee625396071da2', ct: 'f3a5d65b4c0924a55c94525b39bb8cbca4710f8468b6cbf5aca72d0899866b5f52189791a77dadce9aed473353816a273941ddcd26fc1c3da1d4a876d0776da09008f5763046d5d7b67caa5b9f96' };
+  async function showSoft() {
+    const b = $('devSoftBox'), ul = $('devSoftList');
+    if (!hexAuth.dev || !hexAuth.key) { b.hidden = true; ul.innerHTML = ''; return; }
+    try { const { softPasswords } = await hexAuth.open(SOFT_PW); ul.innerHTML = softPasswords.map(p => '<li>' + escHtml(p) + '</li>').join(''); b.hidden = false; }
+    catch { b.hidden = true; }
   }
   $('devBtn').addEventListener('click', () => {
     box.hidden = !box.hidden; renderBox();
