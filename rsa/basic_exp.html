@@ -53,16 +53,16 @@
 <div class="wrap">
   <h1>RSA <code style="font-family:var(--mono)">basic_exp</code> 計算器</h1>
   <p class="sub">計算 <code>z = a<sup>e</sup> mod n</code>，演算法與 Verilog task 一致（MSB→LSB 平方乘，<code>first</code> 旗標）。
-    輸入皆為十六進位，可含 <code>0x</code>、<code>2048'h</code>、底線、空白、換行。全部在瀏覽器本地以 BigInt 計算。</p>
+    輸入皆為十六進位，可含 <code>0x</code>、<code>4096'h</code>、底線、空白、換行。全部在瀏覽器本地以 BigInt 計算。</p>
 
   <div class="panel">
     <div class="field">
       <label for="a">a — 簽章 (signature) <span class="meta" id="a_info"></span></label>
-      <textarea id="a" spellcheck="false" placeholder="hex">5ab738f87937449a2a69674fee9bfd93185f0ba2c71504d5310f6b5310281b6883846be4db0a780f0863842f3339ded422ad69e407caf6d75daf25fc72dfe6fe5d6363a9dd67f66880dfed5b7831644c930e0b9567bc974d5d403d49e8ba45b7bfa568c7347b0cb5e0e97fb7d8b4fe3ac7dbb4f7193018d66b737be4f188f77f846a57d110c734bc80396a7f5b9f841d96ad76bb9f513758788f6aa98f7d0ded0cb5503900a58bed48c7d33007ef72da9c9a092327340dfb38d79fbcd25b4385d8b1107f68f942fe65504d65a11dcc57f5fc06bfdeab0b28e04fbe1e98b5680d790c585f569fc51a1ab1ce81b562476dcf4483178566452330f6274ccd8bbd31</textarea>
+      <textarea id="a" spellcheck="false" placeholder="hex">57396265c3e4d7f8e6e3b369a64bd3f4689109df81af865c1cabddebd7dadb793919ac629a09b2fca8233f91770e185ac44f61f55e9ab1457f1c3f7c2448b0f222228ef1f5988a99b37774288d8a01ee489ab4aa0f195779ca3637621a234b5544c98321e55a0bfc1cf112fa34c87d9f1083bc052cb75b4d4a29101bac4560dc296a7d88ff8dd7fdd52e80d429b5d7e5ececa9bf5098ce4c730b1b2d4a4722e78eaa03ed2ec04fd3cf684da11ad3d0f8b7ca7f7e20814632b9e511d6a363795172b0494393066efa96d9feea69bf274accf2285fe211c3e27d301897fa5f1e79353d82b6fe6fd698a66b68827b6c72d13c274bb9eb1fc6753d2decf2d08e1533c9af56a727b9527f5720e899463787cdbae37acd3248459961fea5d168165e6df9a665067849ddd7da24e49843c38c9f4b1fd1a334eb659ebc49e8c807d21faf0a31508843f5192c7b7e9528f6a01e92bb38304624712431ff1bbaeb701ddbb55d35566128222e374ba13333e395d002c348dbfd1bb169a77ddcef5f9e5c7d1700aa1c8e77ed910806de3abd02fc2379f93c456fe6746eabcefbd07934cc7b4563b0133f1a6962dac56924a08bcb35296e087e527ead02f00703bff3ce248d0cc06f32deffd9ad9b6aefd0565620b3965a7ce673b65c4094ab8c583be329af25dd7991a285c37410ebd6e9b9bde8656ab327575566e96f2ed58586819b893c19</textarea>
     </div>
     <div class="field">
       <label for="n">n — 公鑰模數 (public key modulus) <span class="meta" id="n_info"></span></label>
-      <textarea id="n" spellcheck="false" placeholder="hex">ba4d8668c0f15fb08b82686b6415fe3b754b2d5471f7630cbeb96aa028649a62be993167d19de32504fb03cd84c44da519e93dc78f019952b0023182c175e050c25441c6e8778ce11779130ae1c16376e76065569b8e0f5aec9ede00c0fb78fa5869dd492fd39d9d8d77c7c44f02fa9d15ee1e5fc418452fdb73771a9d41d50c6854661aacb2da06181bec435a44368da00aeec0683a6e3ba6f4b2bc23db8a109684d5696f24c0d6b095cc8a423c7cb9d40cb38e0db3bfa8e9dcac207a8bb3fb079e27e94e364a737268ab2ee3eef0c4a65514094a7851901bae2790e4ab91418062c81c3a603790961a7913eb41658004b859e8a9823e7524fc631fa8dce539</textarea>
+      <textarea id="n" spellcheck="false" placeholder="hex">d7b887304c73f84b61f7abab77cf823d7d0035e9752f2da1f75d26172b81ac70bb82e8017877fde6dda0a68d8cf9433c82bf76f49d6126c07db300c640f230bd3d45aaf1e0d1ed2a40d1b9341620c0a2d44f766959371e95155eb29ba8d4bd8d38f4072bc964f94c8eeb4a46717cd3c5c44e9b243eb1f0b39fb1c5c859d7245696e1104b248f67d43f9e6a4c3e7dd4ecb0c7794ded38ff23cdb54b887668dde3027f4f15fa8be24dd0a859c14b28debc2c77c2519e727d117da1b6252d2018a238ac513b45742d3cc4665cefc53f87a29b86a251815e3dadb85b956e64350af8bf9bb699bd2157dcc37fc7c1bc58d5af58962bab5b507efb7c6fc18bce5c99562365fb4687d5baf96c956822315de575f083906014c65e78cd25c1e6428a63dd4f5a38496a87581077c16151663463cfef75bcfa645a656ad5e8748a98541fc3d055306a5092373db520819fdcaee78cd69a52748b810f384e73df00c803fb424a2fab7139c20d87cd183a22ad898e3a9f42bbc1ed634045e6c62ff96b82deb76948ae64af21451725aa29fd64b2e2859ec636bc68ef998699addb657b09165dcf8d6e92c3ff9d0243c1c46cf2081f4a27516c00c3a8b368150e11809f4a450d7cff891f37539ab14d49bf4ea0c21a4c8df34396cacbe8853ec43d88e9cf8c2499230e20a94c30f77ec219357650598f3173e2a0bd0acf7582a561f6b44cb083</textarea>
     </div>
     <div class="row">
       <div class="field">
@@ -71,11 +71,11 @@
       </div>
       <div class="field">
         <label for="width">P*W（位元寬）<span class="meta">迴圈掃描位數</span></label>
-        <input type="number" id="width" value="2048" min="8" step="8">
+        <input type="number" id="width" value="4096" min="8" step="8">
       </div>
       <div class="field">
         <label for="golden">z_golden（選填，用來比對）</label>
-        <input type="text" id="golden" spellcheck="false" placeholder="hex" value="55b9f18b228daee9b04b605ae78c43fcdc32925eda6eebb2b222f83019034e5f2e82e5a8c4ce01885bf827565c12284721b00e693364d9da76d01be9db285667e82ad3f3799e1f857d7c164a3742004839754b1170fcdc095f92159279f2627e7c27adbe4f8709e6b1537781216df744c22934c8c4c0879b81c0e3552ee6bf2589bab12b20e6d473f8857358521f036a9c41fad1e8a6776104e52ccd2bc6b34317168a1444fd2be38dff720e9c8d6034a764594272224aa07013747abe929116e3133e0f94aa347ece4ec1e8f47a25cb7f257b012995446617073cd8439a60320193e419acd8858062f00f6df53d4cd73da4498bff118f537644fb77903a98bc">
+        <input type="text" id="golden" spellcheck="false" placeholder="hex" value="0001ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff003031300d0609608648016503040201050004203ecb69148da54d0e651794f40dc993408af4f5fac5631b02d52a9a4018854182">
       </div>
     </div>
     <div class="btns">
@@ -92,7 +92,7 @@
 
   <div class="panel">
     <label>z = a<sup>e</sup> mod n <span class="meta" id="z_info"></span></label>
-    <div class="out" id="z">55b9f18b228daee9b04b605ae78c43fcdc32925eda6eebb2b222f83019034e5f2e82e5a8c4ce01885bf827565c12284721b00e693364d9da76d01be9db285667e82ad3f3799e1f857d7c164a3742004839754b1170fcdc095f92159279f2627e7c27adbe4f8709e6b1537781216df744c22934c8c4c0879b81c0e3552ee6bf2589bab12b20e6d473f8857358521f036a9c41fad1e8a6776104e52ccd2bc6b34317168a1444fd2be38dff720e9c8d6034a764594272224aa07013747abe929116e3133e0f94aa347ece4ec1e8f47a25cb7f257b012995446617073cd8439a60320193e419acd8858062f00f6df53d4cd73da4498bff118f537644fb77903a98bc</div>
+    <div class="out" id="z">0001ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff003031300d0609608648016503040201050004203ecb69148da54d0e651794f40dc993408af4f5fac5631b02d52a9a4018854182</div>
     <div class="btns" style="margin-top:10px">
       <button id="copy">複製 z</button>
       <button id="copyV">複製為 Verilog 常數</button>
@@ -131,10 +131,10 @@ endtask</pre>
 
 <script>
 const EX = {
-  a: "5ab738f87937449a2a69674fee9bfd93185f0ba2c71504d5310f6b5310281b6883846be4db0a780f0863842f3339ded422ad69e407caf6d75daf25fc72dfe6fe5d6363a9dd67f66880dfed5b7831644c930e0b9567bc974d5d403d49e8ba45b7bfa568c7347b0cb5e0e97fb7d8b4fe3ac7dbb4f7193018d66b737be4f188f77f846a57d110c734bc80396a7f5b9f841d96ad76bb9f513758788f6aa98f7d0ded0cb5503900a58bed48c7d33007ef72da9c9a092327340dfb38d79fbcd25b4385d8b1107f68f942fe65504d65a11dcc57f5fc06bfdeab0b28e04fbe1e98b5680d790c585f569fc51a1ab1ce81b562476dcf4483178566452330f6274ccd8bbd31",
-  n: "ba4d8668c0f15fb08b82686b6415fe3b754b2d5471f7630cbeb96aa028649a62be993167d19de32504fb03cd84c44da519e93dc78f019952b0023182c175e050c25441c6e8778ce11779130ae1c16376e76065569b8e0f5aec9ede00c0fb78fa5869dd492fd39d9d8d77c7c44f02fa9d15ee1e5fc418452fdb73771a9d41d50c6854661aacb2da06181bec435a44368da00aeec0683a6e3ba6f4b2bc23db8a109684d5696f24c0d6b095cc8a423c7cb9d40cb38e0db3bfa8e9dcac207a8bb3fb079e27e94e364a737268ab2ee3eef0c4a65514094a7851901bae2790e4ab91418062c81c3a603790961a7913eb41658004b859e8a9823e7524fc631fa8dce539",
+  a: "57396265c3e4d7f8e6e3b369a64bd3f4689109df81af865c1cabddebd7dadb793919ac629a09b2fca8233f91770e185ac44f61f55e9ab1457f1c3f7c2448b0f222228ef1f5988a99b37774288d8a01ee489ab4aa0f195779ca3637621a234b5544c98321e55a0bfc1cf112fa34c87d9f1083bc052cb75b4d4a29101bac4560dc296a7d88ff8dd7fdd52e80d429b5d7e5ececa9bf5098ce4c730b1b2d4a4722e78eaa03ed2ec04fd3cf684da11ad3d0f8b7ca7f7e20814632b9e511d6a363795172b0494393066efa96d9feea69bf274accf2285fe211c3e27d301897fa5f1e79353d82b6fe6fd698a66b68827b6c72d13c274bb9eb1fc6753d2decf2d08e1533c9af56a727b9527f5720e899463787cdbae37acd3248459961fea5d168165e6df9a665067849ddd7da24e49843c38c9f4b1fd1a334eb659ebc49e8c807d21faf0a31508843f5192c7b7e9528f6a01e92bb38304624712431ff1bbaeb701ddbb55d35566128222e374ba13333e395d002c348dbfd1bb169a77ddcef5f9e5c7d1700aa1c8e77ed910806de3abd02fc2379f93c456fe6746eabcefbd07934cc7b4563b0133f1a6962dac56924a08bcb35296e087e527ead02f00703bff3ce248d0cc06f32deffd9ad9b6aefd0565620b3965a7ce673b65c4094ab8c583be329af25dd7991a285c37410ebd6e9b9bde8656ab327575566e96f2ed58586819b893c19",
+  n: "d7b887304c73f84b61f7abab77cf823d7d0035e9752f2da1f75d26172b81ac70bb82e8017877fde6dda0a68d8cf9433c82bf76f49d6126c07db300c640f230bd3d45aaf1e0d1ed2a40d1b9341620c0a2d44f766959371e95155eb29ba8d4bd8d38f4072bc964f94c8eeb4a46717cd3c5c44e9b243eb1f0b39fb1c5c859d7245696e1104b248f67d43f9e6a4c3e7dd4ecb0c7794ded38ff23cdb54b887668dde3027f4f15fa8be24dd0a859c14b28debc2c77c2519e727d117da1b6252d2018a238ac513b45742d3cc4665cefc53f87a29b86a251815e3dadb85b956e64350af8bf9bb699bd2157dcc37fc7c1bc58d5af58962bab5b507efb7c6fc18bce5c99562365fb4687d5baf96c956822315de575f083906014c65e78cd25c1e6428a63dd4f5a38496a87581077c16151663463cfef75bcfa645a656ad5e8748a98541fc3d055306a5092373db520819fdcaee78cd69a52748b810f384e73df00c803fb424a2fab7139c20d87cd183a22ad898e3a9f42bbc1ed634045e6c62ff96b82deb76948ae64af21451725aa29fd64b2e2859ec636bc68ef998699addb657b09165dcf8d6e92c3ff9d0243c1c46cf2081f4a27516c00c3a8b368150e11809f4a450d7cff891f37539ab14d49bf4ea0c21a4c8df34396cacbe8853ec43d88e9cf8c2499230e20a94c30f77ec219357650598f3173e2a0bd0acf7582a561f6b44cb083",
   e: "10001",
-  z: "55b9f18b228daee9b04b605ae78c43fcdc32925eda6eebb2b222f83019034e5f2e82e5a8c4ce01885bf827565c12284721b00e693364d9da76d01be9db285667e82ad3f3799e1f857d7c164a3742004839754b1170fcdc095f92159279f2627e7c27adbe4f8709e6b1537781216df744c22934c8c4c0879b81c0e3552ee6bf2589bab12b20e6d473f8857358521f036a9c41fad1e8a6776104e52ccd2bc6b34317168a1444fd2be38dff720e9c8d6034a764594272224aa07013747abe929116e3133e0f94aa347ece4ec1e8f47a25cb7f257b012995446617073cd8439a60320193e419acd8858062f00f6df53d4cd73da4498bff118f537644fb77903a98bc"
+  z: "0001ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff003031300d0609608648016503040201050004203ecb69148da54d0e651794f40dc993408af4f5fac5631b02d52a9a4018854182"
 };
 
 const $ = id => document.getElementById(id);
@@ -193,7 +193,7 @@ function checkPkcs1(z, width){
   return `<span class="dim">未偵測到 PKCS#1 v1.5 (00 01 FF…) 標頭。</span>`;
 }
 
-let lastZ = null, lastW = 2048;
+let lastZ = null, lastW = 4096;
 
 function run(){
   const msg = $("msg"); msg.innerHTML = "";
@@ -264,7 +264,7 @@ function copy(text, btn){
 
 $("run").onclick = run;
 $("loadEx").onclick = () => {
-  $("a").value = EX.a; $("n").value = EX.n; $("e").value = EX.e; $("golden").value = EX.z; $("width").value = 2048;
+  $("a").value = EX.a; $("n").value = EX.n; $("e").value = EX.e; $("golden").value = EX.z; $("width").value = 4096;
   ["a","n","e"].forEach(info); run();
 };
 $("clear").onclick = () => {
@@ -277,7 +277,7 @@ $("group").onchange = () => { if (lastZ !== null){ const h = hexPad(lastZ, lastW
 $("copy").onclick = e => { if (lastZ !== null) copy(hexPad(lastZ, lastW), e.target); };
 $("copyV").onclick = e => { if (lastZ !== null) copy(`${lastW}'h${groupHex(hexPad(lastZ, lastW))}`, e.target); };
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") run(); });
-// 預設帶入 Golden example
+// 預設帶入 Golden example：RSA-4096、e=65537，a 為訊息 "mtk29073 RSA-4096 basic_exp example" 的 PKCS#1 v1.5 SHA-256 簽章
 $("loadEx").onclick();
 </script>
 </body>
