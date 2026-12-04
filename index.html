@@ -699,6 +699,7 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
       <a href="#level" data-view="level"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>我獨自升級</span></a>
       <a href="#jp" data-view="jp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg><span>日文學習</span></a>
       <a href="#vn" data-view="vn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11a5 5 0 0 1 5 5v9H9a5 5 0 0 1-5-5z"/><path d="M8 10h8M8 14h5"/></svg><span>越南文學習</span></a>
+      <a href="#pqc" data-view="pqc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M8.5 10.5h7M8.5 13.5h7M10 8.5v7M14 8.5v7"/></svg><span>PQC 後量子密碼</span></a>
     </div>
   </div>
   <div class="side-bottom"><a href="#owner" data-view="owner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>作者訊息</span></a></div>
@@ -1611,6 +1612,11 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
   <p class="note" style="margin-top:12px">分級對應越南教育部《外國人越南語能力框架》（Thông tư 17/2015/TT-BGDĐT），內容為參考整理。</p>
 </div>
 
+<!-- ============ PQC 後量子密碼（開發選項；程式在 pqc/pqc.js，打開這頁才載入） ============ -->
+<div class="view" id="v-pqc" hidden>
+  <header class="vhead"><h1>PQC 後量子密碼</h1><p>ML-KEM、ML-DSA、SLH-DSA 與其底層的數學、運算核心、硬體架構和實作安全，共 20 個主題。每個主題都有詳細介紹和可以直接操作的線上運算；演算法在瀏覽器本機用 JavaScript 執行，已用 NIST ACVP 測試向量驗證。</p></header>
+  <div id="pqcRoot"><p class="st">載入中…</p></div>
+</div>
 </main>
 </div>
 
@@ -3347,8 +3353,8 @@ const hexAuth = (() => {
 })();
 
 const showView = (() => {
-  const VIEWS = ['crypto', 'soft', 'scripts', 'todo', 'ski', 'airport', 'jtrans', 'jweather', 'casi', 'travel', 'owner', 'chip', 'stock', 'fin', 'level', 'jp', 'vn'];
-  const DEV_VIEWS = ['chip', 'stock', 'fin', 'level', 'jp', 'vn'];
+  const VIEWS = ['crypto', 'soft', 'scripts', 'todo', 'ski', 'airport', 'jtrans', 'jweather', 'casi', 'travel', 'owner', 'chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc'];
+  const DEV_VIEWS = ['chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc'];
   const links = document.querySelectorAll('.side [data-view]');
   function showView(v) {
     if (v === 'haneda') v = 'airport';
@@ -3368,6 +3374,19 @@ const showView = (() => {
   const start = VIEWS.includes(h) || h === 'haneda' ? h : store.get('hexlab-view', 'crypto');
   showView(DEV_VIEWS.includes(start) ? 'crypto' : start);
   return showView;
+})();
+
+// ===== PQC 後量子密碼：程式較大（約 150 KB），第一次打開這一頁才載入 pqc/pqc.js =====
+(() => {
+  let loaded = false;
+  const load = () => {
+    if (loaded || $('v-pqc').hidden) return; loaded = true;
+    const s = document.createElement('script'); s.src = 'pqc/pqc.js?v=f3d640de55';
+    s.onerror = () => { loaded = false; $('pqcRoot').innerHTML = '<p class="st err">載入 pqc/pqc.js 失敗：請確認 pqc 資料夾和網頁放在同一層。</p>'; };
+    document.body.appendChild(s);
+  };
+  document.addEventListener('viewchange', e => { if (e.detail === 'pqc') load(); });
+  load();
 })();
 
 // ===== 作者訊息：讀取 owner_info.txt 並排版 =====
