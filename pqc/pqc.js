@@ -658,6 +658,7 @@ if (typeof window === 'undefined' && typeof self !== 'undefined') {
 .pq-intro .tip { background: var(--ok-bg); color: var(--fg); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
 .pq-intro .warn { background: var(--err-bg); color: var(--fg); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
 table.pq { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin: 6px 0; }
+@media (max-width: 900px) { table.pq { display: block; overflow-x: auto; } }
 table.pq th { text-align: left; color: var(--muted); font-weight: 600; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 table.pq td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.pq td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
@@ -1038,7 +1039,7 @@ ${ui.area('shSig', '簽章（很長，只顯示前 2,000 個 hex 字元）', '',
     onClick('ltRed', () => { let [a, b] = [vec('ltB1'), vec('ltB2')]; const n2 = v => v[0] * v[0] + v[1] * v[1];
       for (let i = 0; i < 100; i++) { if (n2(a) > n2(b)) [a, b] = [b, a]; const mu = Math.round((a[0] * b[0] + a[1] * b[1]) / n2(a)); if (mu === 0) break; b = [b[0] - mu * a[0], b[1] - mu * a[1]]; }
       setB(a, b); });
-    onClick('ltDraw', draw); draw();
+    onClick('ltDraw', draw); draw(); document.addEventListener('themechange', () => { if (cv.isConnected) draw(); });
     onClick('lwRun', () => {
       const n = +val('lwN'), m = +val('lwM'), q = +val('lwQ'), B = +val('lwE'), R = k => Math.floor(Math.random() * k);
       const s = Array.from({ length: n }, () => R(q)), A = Array.from({ length: m }, () => Array.from({ length: n }, () => R(q)));
