@@ -15,6 +15,7 @@
 <meta name="theme-color" content="#0f1217" media="(prefers-color-scheme: dark)">
 </head>
 <body>
+<script>try{var t=JSON.parse(localStorage.getItem("hexlab-theme"));if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Hex 加密測試台</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -152,7 +153,7 @@ table.tsf tr.badrow td.v { color: var(--err); }
 /* ---- 外框：左側選單 ---- */
 .shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100vh; }
 @media (min-width: 801px) { .shell { background: linear-gradient(90deg, var(--panel) 0 215px, var(--line) 215px 216px, transparent 216px); } .side { border-right: 0; } }
-.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 18px; padding: 22px 14px; background: var(--panel); border-right: 1px solid var(--line); }
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 18px; padding: 22px 14px; background: var(--panel); border-right: 1px solid var(--line); }
 .brand { font: 600 0.95rem var(--mono); color: var(--accent); padding: 4px 10px 6px; letter-spacing: -0.01em; word-break: break-all; }
 .sidenav { display: flex; flex-direction: column; gap: 2px; }
 .sidenav a, .side-bottom a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 7px; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 0.93rem; }
@@ -164,6 +165,17 @@ table.tsf tr.badrow td.v { color: var(--err); }
 body.dev-on .devnav { display: flex; }
 .navlabel { margin: 0 10px 4px; font-size: 0.7rem; letter-spacing: 0.08em; color: var(--muted); }
 .side-bottom { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; }
+.themebtn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 500 0.93rem var(--sans); cursor: pointer; text-align: left; }
+.themebtn svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.themebtn:hover { background: var(--well); color: var(--fg); }
+.themebtn:focus-visible { outline: 2px solid var(--accent); }
+/* PQC、滑雪地圖、機場晃晃：滿版（不限最大寬度）；按「全螢幕」再把左側選單收起來，地圖／3D 拉高 */
+#v-pqc, #v-ski, #v-airport { max-width: none; }
+.vhead-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+body.wide-full .shell { grid-template-columns: minmax(0, 1fr); background: none; }
+body.wide-full .side { display: none; }
+body.wide-full .skimap { height: max(420px, calc(100dvh - 210px)); }
+body.wide-full .hnd3d { height: max(420px, calc(100dvh - 230px)); }
 .main { min-width: 0; padding-inline: 24px; padding-block: 20px 48px; }
 .view { max-width: 1180px; margin: 0 auto; }
 @media (max-width: 800px) {
@@ -180,7 +192,10 @@ body.dev-on .devnav { display: flex; }
   .side a { flex-direction: column; gap: 3px; white-space: nowrap; padding: 6px 10px 4px; min-width: 64px; font-size: 0.68rem; border-radius: 8px; justify-content: center; }
   .side a svg { width: 22px; height: 22px; }
   .side a[aria-current="page"] { box-shadow: none; background: none; color: var(--accent); }
-  .side-bottom { margin: 0; border-top: 0; padding: 0; border-left: 1px solid var(--line); }
+  .side-bottom { margin: 0; border-top: 0; padding: 0; border-left: 1px solid var(--line); display: flex; }
+  .themebtn { flex-direction: column; justify-content: center; gap: 3px; width: auto; white-space: nowrap; padding: 6px 10px 4px; min-width: 64px; font-size: 0.68rem; border-radius: 8px; }
+  .themebtn svg { width: 22px; height: 22px; }
+  body.wide-full .main { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   .main { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 }
 @media (display-mode: standalone) { body { -webkit-user-select: none; user-select: none; } input, textarea, [contenteditable], pre, code, td, .hx { -webkit-user-select: text; user-select: text; } }
@@ -702,7 +717,7 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
       <a href="#pqc" data-view="pqc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M8.5 10.5h7M8.5 13.5h7M10 8.5v7M14 8.5v7"/></svg><span>PQC 後量子密碼</span></a>
     </div>
   </div>
-  <div class="side-bottom"><a href="#owner" data-view="owner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>作者訊息</span></a></div>
+  <div class="side-bottom"><a href="#owner" data-view="owner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>作者訊息</span></a><button type="button" class="themebtn" id="themeBtn" title="切換深色／淺色"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="themeIco" d=""/></svg><span id="themeLbl">自動</span></button></div>
 </aside>
 <main class="main">
 <div class="view" id="v-crypto">
@@ -1443,7 +1458,7 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
 
 <!-- ============ 滑雪場地圖 ============ -->
 <div class="view" id="v-ski" hidden>
-  <header class="vhead"><h1>日本滑雪場地圖</h1><p>收錄白馬 Hakuba Valley、二世古、北海道各地、東北、新潟湯澤、北信州・妙高共 41 個雪場。按地區按鈕跳到該地區，點圖釘或右側清單看雪場資料，再按「3D 卡通俯瞰」從空中看整座雪山。</p></header>
+  <header class="vhead"><div class="vhead-row"><h1>日本滑雪場地圖</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>收錄白馬 Hakuba Valley、二世古、北海道各地、東北、新潟湯澤、北信州・妙高共 41 個雪場。按地區按鈕跳到該地區，點圖釘或右側清單看雪場資料，再按「3D 卡通俯瞰」從空中看整座雪山。</p></header>
   <p class="st" id="skiSt">地圖載入中…</p>
   <div class="skigrid">
     <div class="card skimapcard">
@@ -1480,7 +1495,7 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
 
 <!-- ============ 機場晃晃：機場免稅店 3D 地圖 + 去搭新幹線 ============ -->
 <div class="view" id="v-airport" hidden>
-  <header class="vhead"><h1>機場晃晃</h1><p>日本機場出境後的免稅店 3D 地圖，點店家或登機門會畫出步行路線；「去搭新幹線」教你入境後怎麼到新幹線月台。從下拉選單選機場。</p></header>
+  <header class="vhead"><div class="vhead-row"><h1>機場晃晃</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>日本機場出境後的免稅店 3D 地圖，點店家或登機門會畫出步行路線；「去搭新幹線」教你入境後怎麼到新幹線月台。從下拉選單選機場。</p></header>
   <div class="apbar">
     <label class="apsel"><span>機場</span><select id="apSel" aria-label="選擇機場"></select></label>
     <div class="segbtns hndtabs" id="apTabs"><button type="button" data-t="map" aria-pressed="true">3D 免稅店地圖</button><button type="button" data-t="rail" aria-pressed="false">去搭新幹線</button></div>
@@ -1614,7 +1629,7 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
 
 <!-- ============ PQC 後量子密碼（開發選項；程式在 pqc/pqc.js，打開這頁才載入） ============ -->
 <div class="view" id="v-pqc" hidden>
-  <header class="vhead"><h1>PQC 後量子密碼</h1><p>ML-KEM、ML-DSA、SLH-DSA 與其底層的數學、運算核心、硬體架構和實作安全，共 20 個主題。每個主題都有詳細介紹和可以直接操作的線上運算；演算法在瀏覽器本機用 JavaScript 執行，已用 NIST ACVP 測試向量驗證。</p></header>
+  <header class="vhead"><div class="vhead-row"><h1>PQC 後量子密碼</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>ML-KEM、ML-DSA、SLH-DSA 與其底層的數學、運算核心、硬體架構和實作安全，共 20 個主題。每個主題都有詳細介紹和可以直接操作的線上運算；演算法在瀏覽器本機用 JavaScript 執行，已用 NIST ACVP 測試向量驗證。</p></header>
   <div id="pqcRoot"><p class="st">載入中…</p></div>
 </div>
 </main>
@@ -3381,12 +3396,55 @@ const showView = (() => {
   let loaded = false;
   const load = () => {
     if (loaded || $('v-pqc').hidden) return; loaded = true;
-    const s = document.createElement('script'); s.src = 'pqc/pqc.js?v=f3d640de55';
+    const s = document.createElement('script'); s.src = 'pqc/pqc.js?v=36f2c569af';
     s.onerror = () => { loaded = false; $('pqcRoot').innerHTML = '<p class="st err">載入 pqc/pqc.js 失敗：請確認 pqc 資料夾和網頁放在同一層。</p>'; };
     document.body.appendChild(s);
   };
   document.addEventListener('viewchange', e => { if (e.detail === 'pqc') load(); });
   load();
+})();
+
+// ===== 深色／淺色切換：自動（跟系統；手機一律深色）→ 深色 → 淺色 =====
+(() => {
+  const btn = $('themeBtn'); if (!btn) return;
+  const ICO = {
+    auto: 'M12 3a9 9 0 1 0 0 18V3zM12 3a9 9 0 0 1 0 18',
+    dark: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+    light: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'
+  };
+  const LBL = { auto: '自動', dark: '深色', light: '淺色' };
+  const metas = [...document.querySelectorAll('meta[name="theme-color"]')].map(m => [m, m.content]);
+  const apply = (mode, fire) => {
+    const r = document.documentElement;
+    if (mode === 'auto') delete r.dataset.theme; else r.dataset.theme = mode;
+    $('themeIco').setAttribute('d', ICO[mode]); $('themeLbl').textContent = LBL[mode];
+    btn.title = '外觀：' + LBL[mode] + '（點一下切換）';
+    metas.forEach(([m, c]) => { m.content = mode === 'auto' ? c : getComputedStyle(r).getPropertyValue('--bg').trim() || c; });
+    if (fire) { document.dispatchEvent(new CustomEvent('themechange', { detail: mode })); window.dispatchEvent(new Event('resize')); }
+  };
+  let mode = store.get('hexlab-theme', 'auto'); if (!LBL[mode]) mode = 'auto';
+  apply(mode, false);
+  btn.addEventListener('click', () => { mode = { auto: 'dark', dark: 'light', light: 'auto' }[mode]; store.set('hexlab-theme', mode); apply(mode, true); });
+})();
+
+// ===== 全螢幕（PQC、滑雪地圖、機場晃晃）：收起左側選單、地圖拉高，可以的話也進入瀏覽器全螢幕；Esc 或再按一次離開 =====
+(() => {
+  const btns = [...document.querySelectorAll('.fullbtn')]; if (!btns.length) return;
+  const isOn = () => document.body.classList.contains('wide-full');
+  const set = on => {
+    document.body.classList.toggle('wide-full', on);
+    btns.forEach(b => { b.setAttribute('aria-pressed', on); b.textContent = on ? '✕ 離開全螢幕' : '⛶ 全螢幕'; });
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  };
+  const exitFs = () => { try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch {} };
+  btns.forEach(b => b.addEventListener('click', () => {
+    const on = !isOn(); set(on);
+    try { const de = document.documentElement; if (on && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen().catch(() => {}); } catch {}
+    if (!on) exitFs();
+  }));
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isOn()) set(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOn() && !document.fullscreenElement && !document.querySelector('.hnd3d.full, .ski3d:not([hidden])')) set(false); });
+  document.addEventListener('viewchange', () => { if (isOn()) { set(false); exitFs(); } });
 })();
 
 // ===== 作者訊息：讀取 owner_info.txt 並排版 =====
