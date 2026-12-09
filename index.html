@@ -6104,8 +6104,10 @@ const loadLeaflet = (() => {
     if (loading) return loading;
     loading = new Promise((ok, bad) => {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(l);
-      const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
-      s.onload = ok; s.onerror = () => { loading = null; bad(new Error('地圖元件載入失敗，請確認網路連線')); }; document.head.appendChild(s);
+      const srcs = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'];
+      const tryN = i => { const s = document.createElement('script'); s.src = srcs[i];
+        s.onload = ok; s.onerror = () => { s.remove(); if (i + 1 < srcs.length) tryN(i + 1); else { loading = null; bad(new Error('地圖元件載入失敗，請確認網路連線')); } }; document.head.appendChild(s); };
+      tryN(0);
     });
     return loading;
   };
@@ -6202,7 +6204,9 @@ function skiFont() {
 // ================= 3D 卡通俯瞰（Three.js）：用真實地形高度做成圓形「雪山模型」 =================
 // 地形高度：AWS Terrain Tiles（Terrarium）；雪道與纜車：OpenStreetMap（Overpass API）；畫面全部是程式畫的卡通造型
 const SKI3D = (() => {
-  const T_URL = 'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js', O_URL = 'https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js';
+  // three.js：jsDelivr 失敗就換 unpkg（同一版本）
+  const CDNS = ['https://cdn.jsdelivr.net/npm/three@0.147.0/', 'https://unpkg.com/three@0.147.0/'];
+  const T_URL = CDNS.map(c => c + 'build/three.min.js'), O_URL = CDNS.map(c => c + 'examples/js/controls/OrbitControls.js');
   const PCOL = { novice: 0x34b36e, easy: 0x34b36e, intermediate: 0xe5484d, advanced: 0x2b2f3a, expert: 0x2b2f3a, freeride: 0xf59f00 };
   const THEMES = {
     day: { sky: ['#5fb4ee', '#cfe9ff', '#fff6fb'], fog: 0xe3f1fb, hemi: [0xe8f4ff, 0x7f93b8, 0.75], sun: [0xfff1d8, 0.95], snow: 0xffffff, snowLow: 0xe7f0fa, rock: 0x8d9bb5, side: [0x8d6748, 0x6e4f37] },
@@ -6213,8 +6217,11 @@ const SKI3D = (() => {
   let world = null, anims = [], tour = null, tweenT = null, snow = null;
   const $$ = id => document.getElementById(id);
   const st = (m, k = '') => { const e = $$('ski3dSt'); e.textContent = m; e.className = 'ski3d-st ' + k; e.hidden = !m; };
-  const script = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('3D 元件載入失敗，請確認網路連線')); document.head.appendChild(s); });
-  function load() { if (window.THREE && THREE.OrbitControls) return Promise.resolve(); return R3 || (R3 = script(T_URL).then(() => script(O_URL)).then(() => { THREE.ColorManagement.legacyMode = false; }).catch(e => { R3 = null; throw e; })); }
+  const script1 = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); bad(); }; document.head.appendChild(s); });
+  const script = async list => { for (const u of list) { try { return await script1(u); } catch {} } throw new Error('3D 元件載入失敗，請確認網路連線'); };
+  // 外部服務太慢時不要一直卡住
+  const fetchT = (url, opt, ms) => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms); return fetch(url, { ...opt, signal: ac.signal }).finally(() => clearTimeout(t)); };
+  function load() { if (window.THREE && THREE.OrbitControls) return Promise.resolve(); return R3 || (R3 = (window.THREE ? Promise.resolve() : script(T_URL)).then(() => script(O_URL)).then(() => { THREE.ColorManagement.legacyMode = false; }).catch(e => { R3 = null; throw e; })); }
 
   // ---------- 資料：雪道與纜車（OSM） ----------
   // 每個雪場在 OpenStreetMap 上的雪場範圍名稱（landuse=winter_sports），用來只留下這個雪場自己的雪道與纜車
@@ -6237,10 +6244,12 @@ const SKI3D = (() => {
     const key = 'ski3dv5-' + r.id;   // 改過篩選方式就換版本，舊的快取才不會繼續用
     try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < 30 * 864e5 && Array.isArray(c.pistes)) return c; } catch {}
     const [la, lo] = r.ll, dy = 0.045, dx = 0.055, bb = `${la - dy},${lo - dx},${la + dy},${lo + dx}`;
-    const q = `[out:json][timeout:40];(way["landuse"="winter_sports"](around:4500,${la},${lo});relation["landuse"="winter_sports"](around:4500,${la},${lo}););out tags geom;(way["piste:type"="downhill"](${bb});way["aerialway"~"gondola|cable_car|chair_lift|mixed_lift|drag_lift|t-bar|j-bar|platter|magic_carpet"](${bb}););out tags geom;`;
-    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) });
-    if (!res.ok) throw new Error('osm');
-    const j = await res.json(), pistes = [], lifts = [], areas = [];
+    const q = `[out:json][timeout:25];(way["landuse"="winter_sports"](around:4500,${la},${lo});relation["landuse"="winter_sports"](around:4500,${la},${lo}););out tags geom;(way["piste:type"="downhill"](${bb});way["aerialway"~"gondola|cable_car|chair_lift|mixed_lift|drag_lift|t-bar|j-bar|platter|magic_carpet"](${bb}););out tags geom;`;
+    // Overpass 常常很慢或忙線：同時問四台伺服器，誰先回來用誰；30 秒都沒回應就只畫地形
+    const EPS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+    const body = 'data=' + encodeURIComponent(q), hdr = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    const j = await Promise.any(EPS.map(u => fetchT(u, { method: 'POST', body, headers: hdr }, 30000).then(r => { if (!r.ok) throw new Error('osm ' + r.status); return r.json(); }).then(x => { if (!x || !Array.isArray(x.elements)) throw new Error('osm'); return x; })));
+    const pistes = [], lifts = [], areas = [];
     for (const e of j.elements || []) {
       const t = e.tags || {};
       if (t.landuse === 'winter_sports') {
@@ -6280,8 +6289,14 @@ const SKI3D = (() => {
     const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d', { willReadFrequently: true });
     await Promise.all([...Array(x1 - x0 + 1)].flatMap((_, i) => [...Array(y1 - y0 + 1)].map((__, j) => new Promise((ok, bad) => {
-      const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { ctx.drawImage(im, i * 256, j * 256); ok(); }; im.onerror = () => bad(new Error('地形資料下載失敗'));
-      im.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x0 + i}/${y0 + j}.png`;
+      // 失敗或 15 秒沒回應就換另一個網址重試，共試 4 次
+      const path = `terrarium/${z}/${x0 + i}/${y0 + j}.png`, hosts = ['https://s3.amazonaws.com/elevation-tiles-prod/', 'https://elevation-tiles-prod.s3.amazonaws.com/'];
+      const tryN = k => { const im = new Image(); let done = false; im.crossOrigin = 'anonymous';
+        const fail = () => { if (done) return; done = true; im.onload = im.onerror = null; if (k < 3) setTimeout(() => tryN(k + 1), 400 * (k + 1)); else bad(new Error('地形資料下載失敗')); };
+        const t = setTimeout(fail, 15000);
+        im.onload = () => { if (done) return; done = true; clearTimeout(t); ctx.drawImage(im, i * 256, j * 256); ok(); }; im.onerror = () => { clearTimeout(t); fail(); };
+        im.src = hosts[k % 2] + path + (k > 1 ? '?r=' + k : ''); };
+      tryN(0);
     }))));
     const px = ctx.getImageData(0, 0, W, H).data;
     const at = (X, Y) => { X = Math.max(0, Math.min(W - 1, X)); Y = Math.max(0, Math.min(H - 1, Y)); const o = (Y * W + X) * 4; return px[o] * 256 + px[o + 1] + px[o + 2] / 256 - 32768; };
@@ -6615,7 +6630,7 @@ const SKI3D = (() => {
     $$('ski3dName').textContent = `${r.zh}（${r.ja}）`; st('正在堆一座卡通雪山…');
     skiFont();
     try { await load(); } catch (e) { return st(e.message, 'err'); }
-    if (!renderer) {
+    if (!renderer) try {
       // 高解析度螢幕最多畫 1.5 倍，畫面幾乎看不出差別，但每格要畫的像素少很多
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.outputEncoding = THREE.sRGBEncoding;
       $$('ski3dMap').appendChild(renderer.domElement);
@@ -6623,11 +6638,13 @@ const SKI3D = (() => {
       controls = new THREE.OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08; controls.autoRotateSpeed = 0.7; controls.maxPolarAngle = 1.42;
       controls.addEventListener('start', () => { if (!tour) { auto = false; syncAuto(); tweenT = null; } });
       new ResizeObserver(() => { const w = $$('ski3dMap').clientWidth, h = $$('ski3dMap').clientHeight; if (!w || !h) return; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }).observe($$('ski3dMap'));
-    }
+    } catch (e) { renderer = null; return st('這台裝置的瀏覽器沒辦法開 3D（WebGL）。可以試試更新瀏覽器、關掉省電模式，或換 Chrome／Safari。', 'err'); }
     { const w = $$('ski3dMap').clientWidth, h = $$('ski3dMap').clientHeight; if (w && h) { renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); } }
     let osm = { pistes: [], lifts: [] };
+    st('正在下載雪道資料（最多約 30 秒）…');
     try { osm = await fetchOSM(r); } catch {}
     if (cur !== r) return;
+    st('正在下載地形…');
     // 畫面中心：雪場附近（3.5 公里內）雪道與纜車的範圍中心
     const base = [r.ll[1], r.ll[0]], pts = [];
     for (const f of [...osm.pistes, ...osm.lifts]) pts.push(...f.pts);
@@ -6639,7 +6656,8 @@ const SKI3D = (() => {
     if (world) { scene.remove(world.grp); dispose(world.grp); }
     if (snow) { scene.remove(snow); dispose(snow); }
     anims = []; tweenT = null;
-    world = build(r, osm, dem, lon0, lat0, rad); scene.add(world.grp);
+    try { world = build(r, osm, dem, lon0, lat0, rad); } catch (e) { world = null; console.error(e); return st('畫雪山時出錯：' + e.message, 'err'); }
+    scene.add(world.grp);
     snow = makeSnow(world.RU, world.topY + 60); snow.visible = snowOn; scene.add(snow);
     applyTheme();
     controls.minDistance = 8; controls.maxDistance = world.RU * 7;
