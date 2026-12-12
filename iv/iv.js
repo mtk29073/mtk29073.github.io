@@ -8040,6 +8040,1579 @@ Q('lp', 3, 3, '安全 IP 能不能用 retention FF 保存金鑰？為什麼？',
 `);
 
 })();
+// ================= 數位 IC 面試題庫：白板 / 手寫 Verilog 常考電路（補充） =================
+(() => {
+const A = window.IV_Q = window.IV_Q || [];
+const Q = (c, f, l, t, h, k, kt) => A.push({ c, f, l, t, h, k, kt });
+
+Q('ckt', 3, 1, '常考電路清單：面試白板 / 手寫 Verilog 最常出哪些題？', String.raw`
+= 各家公司反覆出現的電路題可以分成八類：**分頻（偶數、奇數 50%、半整數、小數）**、**邊沿偵測與 level/pulse 互轉**、**序列偵測 / 序列產生**、**FIFO（同步、非同步）與 CDC 同步電路（2FF、pulse sync、handshake）**、**計數器（加減、Johnson、ring、Gray）**、**FSM（自動販賣機、紅綠燈、看波形寫 RTL）**、**資料格式轉換（串轉並、並轉串、位寬轉換）**、**運算電路（加法器、乘法器、除法、取絕對值、整除判斷）**，加上用 MUX / NAND / NOR 拼邏輯閘的觀念題。
+
+本題庫對應位置：
+| 類型 | 在哪裡 |
+| 邊沿偵測、level ↔ pulse、毛刺濾除 | 經典電路題（前段） |
+| 序列偵測 1011 / 10010 | RTL、經典電路題 |
+| 同步 / 非同步 FIFO、Gray code | AFIFO 分類 |
+| 仲裁器、奇偶校驗、line buffer、LFSR、SRAM | 經典電路題 |
+| 分頻、clock switch、deglitch、整除、輪胎差、拼閘 | 本組新增題 |
+| 自動販賣機、紅綠燈、串並轉換、位寬轉換、序列產生 | 本組新增題 |
+
+> 準備方式：每題都要能**邊講邊寫**，寫完主動說明「延遲幾拍、reset 值、邊界情況、如何驗證」，這是面試官評分的重點。
+`);
+
+Q('ckt', 3, 1, '偶數分頻怎麼做？除 2 為什麼可以不用計數器？', String.raw`
+= **除 2**：一顆 DFF 把 «~Q» 接回 D，每個上升沿翻轉一次，輸出就是 50% duty 的 f/2，不需要計數器。**除 2N（偶數）**：計數器從 0 數到 N−1，每數滿一輪就把輸出翻轉一次，自然得到 50% duty。
+
+重點：
+- 除 4 也可以串兩級除 2（ripple divider），但每級多一個 clk-to-Q，輸出相位會累積延遲；同步計數器版本相位較好控制。
+- 分頻產生的時脈在 SDC 要用 «create_generated_clock -divide_by»。
+- ASIC 中能用「時脈致能（clock enable）」就不要真的產生新時脈：電路仍在原時脈下，只在每 N 拍做一次事，CTS 與 STA 都簡單很多。
+`, String.raw`
+// 除 2：Q 反相回授
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) clk_div2 <= 1'b0;
+  else        clk_div2 <= ~clk_div2;
+
+// 除 2N（50% duty），N = 4 時為除 8
+localparam N = 4;
+reg [$clog2(N)-1:0] cnt;
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) begin cnt <= 0; clk_div <= 1'b0; end
+  else if (cnt == N-1) begin cnt <= 0; clk_div <= ~clk_div; end
+  else cnt <= cnt + 1'b1;
+`);
+
+Q('ckt', 3, 2, '奇數分頻（例如除 3）要怎麼做出 50% duty cycle？', String.raw`
+= 只用上升沿做除 3，高準位只能是 1 個或 2 個週期（33% 或 67%）。要 50% 必須**同時用上升沿與下降沿**：用上升沿的計數器產生一個「高 1 個週期」的訊號 a，再用**下降沿**把 a 延遲半個週期得到 b，輸出 «a | b» 就是高 1.5 個週期、低 1.5 個週期的 50% 除 3。
+
+推廣到除 (2N+1)：
+- 上升沿計數 0..2N，產生高 N 個週期的 a。
+- 下降沿把 a 打一拍得到 b，輸出 a | b → 高 N+0.5、低 N+0.5。
+
+注意：
+- a 與 b 有半週期重疊，OR 之後不會產生 glitch。
+- 用到下降沿與組合邏輯產生時脈，ASIC 中要特別約束（generated clock 用 «-edges»），也要和後端確認 duty 與 skew；很多公司規範禁止用邏輯產生時脈，改由 PLL 或時脈產生器提供。
+`, String.raw`
+reg [1:0] cnt;
+reg a, b;
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) cnt <= 2'd0;
+  else        cnt <= (cnt == 2'd2) ? 2'd0 : cnt + 2'd1;
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) a <= 1'b0;
+  else        a <= (cnt == 2'd1);          // 每 3 拍高 1 拍
+always @(negedge clk or negedge rst_n)
+  if (!rst_n) b <= 1'b0;
+  else        b <= a;                      // 延遲半個週期
+assign clk_div3 = a | b;                   // 高 1.5T、低 1.5T
+`);
+
+Q('ckt', 2, 3, '半整數分頻：怎麼做除 1.5（輸出頻率 = 輸入 / 1.5）？', String.raw`
+= 除 1.5 代表**每 3 個輸入週期要產生 2 個輸出週期**，輸出週期 = 1.5T。輸出的每個邊沿必須落在輸入的上升沿或下降沿上（解析度 0.5T），所以 **duty 無法做到 50%（需要 0.75T 的邊沿）**，常見答案是 duty 1/3 或 2/3。做法：用上升沿與下降沿各一個「每 3 個邊沿翻轉 2 次」的 toggle 訊號 a、b，輸出 «a ^ b»；兩者變化的時間點錯開，XOR 不會有 glitch。
+
+推導（以半週期為單位，輸出波形 100100…，週期 3 個半週期）：
+- 輸出邊沿出現在第 0、1、3、4 個半週期 → 上升沿上有 2 次、下降沿上有 2 次（每 6 個半週期）。
+- 所以上升沿的 toggle 每 3 個上升沿翻 2 次、下降沿的 toggle 每 3 個下降沿翻 2 次，再 XOR。
+
+延伸：
+- **一般化的小數分頻（例如除 2.5、除 N.M）**：用累加器（相位累加 / sigma-delta）在除 N 與除 N+1 之間切換，平均頻率正確但有週期抖動；PLL 的 fractional-N 也是同樣概念。
+`, String.raw`
+// 除 1.5：上升沿計數 0,1,2；a 在 3 個上升沿中翻 2 次，b 在 3 個下降沿中翻 2 次
+reg [1:0] c;
+reg a, b;
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) begin c <= 2'd0; a <= 1'b0; end
+  else begin
+    c <= (c == 2'd2) ? 2'd0 : c + 2'd1;
+    if (c != 2'd1) a <= ~a;
+  end
+always @(negedge clk or negedge rst_n)
+  if (!rst_n) b <= 1'b0;
+  else if (c != 2'd0) b <= ~b;
+assign clk_div1p5 = a ^ b;     // 週期 1.5T，高 0.5T、低 1T
+`);
+
+Q('ckt', 3, 2, 'Glitch-free clock switch（無毛刺時脈切換）怎麼設計？', String.raw`
+= 直接用 MUX 切換兩個時脈，切換瞬間可能截出很窄的脈衝（glitch），讓後面的 FF 誤動作。標準做法：**每個時脈各有一個 enable 暫存器，在該時脈的下降沿更新**；某一路的 enable 必須等**另一路的 enable 已經關掉**（互鎖，交叉回授）才能打開。流程是「先在舊時脈的低準位把舊時脈關掉 → 再在新時脈的低準位把新時脈打開」，所以輸出不會被截斷。
+
+兩個時脈**非同步**時：
+- 回授到對方的 enable 要先經過對方時脈域的**同步器**（例如兩級 FF，最後一級用下降沿），避免亞穩態。
+
+為什麼用下降沿？
+- 在時脈為低時改變 enable，AND gate 輸出本來就是 0，enable 變化不會截斷高脈衝。
+
+實務：
+- 大部分 library 有專用的 glitch-free clock mux cell 或 IP，優先使用。
+- 切換前兩個時脈都必須在跑，否則 enable 卡住（舊時脈已停時要有 bypass / 強制切換機制）。
+`, String.raw`
+// 兩個非同步時脈的 glitch-free 切換（sel = 1 選 clk1）
+reg [1:0] s0, s1;                 // s0: clk0 域, s1: clk1 域
+always @(posedge clk0 or negedge rst_n) if (!rst_n) s0[0] <= 1'b0; else s0[0] <= ~sel & ~s1[1];
+always @(negedge clk0 or negedge rst_n) if (!rst_n) s0[1] <= 1'b0; else s0[1] <= s0[0];
+always @(posedge clk1 or negedge rst_n) if (!rst_n) s1[0] <= 1'b0; else s1[0] <=  sel & ~s0[1];
+always @(negedge clk1 or negedge rst_n) if (!rst_n) s1[1] <= 1'b0; else s1[1] <= s1[0];
+assign clk_out = (clk0 & s0[1]) | (clk1 & s1[1]);
+`);
+
+Q('ckt', 3, 2, 'Deglitch filter：濾掉 1 cycle 和 2 cycle 的 pulse，只讓 3 cycle 以上的 pulse 通過，請寫 Verilog。', String.raw`
+= 用 3 級 shift register 記錄最近 3 拍的輸入：**連續 3 拍都是 1 才把輸出拉高、連續 3 拍都是 0 才把輸出拉低，其餘情況保持原值**。這是對稱的遲滯濾波器：短於 3 拍的高脈衝（和短於 3 拍的低 glitch）都被濾掉，通過的脈衝**寬度保持不變**，只是固定延遲幾拍。
+
+驗證時要講的情況：
+- 1、2 拍的脈衝 → 輸出不變。
+- 剛好 3 拍 → 輸出 3 拍寬的脈衝（延遲固定）。
+- 長脈衝中間夾 1 拍的 0 → 不會被切斷（對稱濾波的好處）。
+- 輸入若來自其他時脈域，要先過 2FF 同步器再進濾波器。
+
+延伸：
+- 要濾掉 N 拍以下：shift register 改成 N 級，或用計數器（輸入和輸出不同就計數，連續 N 拍才翻轉，中途回去就歸零），N 很大時計數器較省面積。
+`, String.raw`
+module deglitch3 (input clk, rst_n, din, output reg dout);
+  reg [2:0] sh;                                   // sh[0] 最新
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) sh <= 3'b000;
+    else        sh <= {sh[1:0], din};
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n)              dout <= 1'b0;
+    else if (sh == 3'b111)   dout <= 1'b1;        // 連續 3 拍為 1
+    else if (sh == 3'b000)   dout <= 1'b0;        // 連續 3 拍為 0
+endmodule
+`);
+
+Q('ckt', 2, 2, '左右輪胎每轉一圈各發一個脈衝，兩邊圈數相差大於 4 時，指出比較慢的那一邊（slow），請寫 Verilog。', String.raw`
+= 不需要分別記錄兩邊的總圈數（會溢位），只要記錄**差值 diff = 左圈數 − 右圈數**：左來一個脈衝 +1、右來一個 −1、同一拍兩邊都來則不變。«diff > 4» → 右輪慢，«diff < −4» → 左輪慢。差值計數器用**有號數**，並加上**飽和**，避免長時間單邊打滑時溢位翻轉。
+
+要和面試官確認的規格：
+- 脈衝是否已同步到本時脈、寬度是否只有一拍（不是的話先做同步 + 邊沿偵測）。
+- 「大於 4」是 >4 還是 ≥4。
+- slow 是持續輸出狀態，還是只在超過時發一拍脈衝；是否需要清除（例如轉向時重新計算）。
+`, String.raw`
+module wheel_cmp (input clk, rst_n, l_pulse, r_pulse, output l_slow, r_slow);
+  reg signed [4:0] diff;                           // 範圍 -16 ~ 15，飽和在 ±15
+  wire inc = l_pulse & ~r_pulse;
+  wire dec = r_pulse & ~l_pulse;
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n)                           diff <= 5'sd0;
+    else if (inc && diff != 5'sd15)       diff <= diff + 5'sd1;
+    else if (dec && diff != -5'sd15)      diff <= diff - 5'sd1;
+  assign r_slow = (diff >  5'sd4);                 // 左轉得多 → 右輪慢
+  assign l_slow = (diff < -5'sd4);
+endmodule
+`);
+
+Q('ckt', 2, 3, '資料每拍進來 1 個 bit（從 LSB 開始），任意時刻停止時要立刻知道目前的數是否能被 7 整除，怎麼設計？', String.raw`
+= 不必存整個數，只要追蹤**餘數**。因為從 LSB 進來，第 i 個 bit 的權重是 2^i，所以維護兩個 3-bit 狀態：**r = 目前數值 mod 7**、**p = 2^i mod 7**（序列 1、2、4、1、2、4…）。每來一個 bit：«r = (r + bit·p) mod 7»、«p = (2·p) mod 7»。任何時刻 «r == 0» 就代表可以被 7 整除（0 也算整除）。
+
+為什麼 p 只有 1、2、4 三種？
+- 2^3 = 8 ≡ 1 (mod 7)，所以權重的餘數每 3 個 bit 循環一次，p 可以用 3 個狀態的 one-hot 或計數器表示。
+
+如果改成 **MSB 先進來**：
+- 每來一個 bit：«r = (2·r + bit) mod 7»，不需要 p，是一個 7 狀態的 FSM。
+
+延伸：
+- 被 3 整除（LSB 先進）：權重 mod 3 是 1、2 交替。
+- 這類題目考的是「用餘數狀態機取代大數運算」，同樣的想法可以用在 CRC、模運算硬體。
+`, String.raw`
+module div7_lsb (input clk, rst_n, vld, bit_in, output div7);
+  reg [2:0] r, p;                                  // r = 值 mod 7, p = 2^i mod 7
+  wire [3:0] sum = r + (bit_in ? p : 3'd0);        // 最大 6 + 4 = 10
+  wire [2:0] r_nx = (sum >= 4'd7) ? sum - 4'd7 : sum[2:0];
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) begin r <= 3'd0; p <= 3'd1; end
+    else if (vld) begin
+      r <= r_nx;
+      p <= (p == 3'd4) ? 3'd1 : {p[1:0], 1'b0};    // 1 → 2 → 4 → 1
+    end
+  assign div7 = (r == 3'd0);
+endmodule
+`);
+
+Q('ckt', 2, 2, '一顆 D flip-flop 和一個 XNOR：FF 的輸出 Q 和 clk 一起接到 XNOR，XNOR 的輸出接回 D。Q 的頻率和 clk 的比例是多少？', String.raw`
+= «D = ~(clk ^ Q)»。FF 在上升沿取樣的是**上升沿之前一瞬間**的 D，那時 clk = 0，所以 «D = ~(0 ^ Q) = ~Q»，每個上升沿 Q 都翻轉一次 → **Q 的頻率是 clk 的 1/2**（就是一個除 2 電路）。
+
+面試官想聽的延伸：
+- **時序風險**：clk 本身進入了資料路徑。上升沿一到，clk 變 1，XNOR 的輸出會立刻跟著變（變成 Q），這個變化經過 XNOR 延遲就到 D，**很容易違反 hold time**。實際電路是否正確取決於 XNOR 延遲是否大於 hold time，所以這是不好的設計寫法。
+- **STA 角度**：時脈訊號當資料用，工具會報 clock-as-data，需要特別處理。
+- 正確的除 2 寫法應該是 «D = ~Q»，不要讓 clk 進入組合邏輯。
+
+> 若題目改成 XNOR 輸出接到 FF 的 **clock**、D 接 ~Q，就變成「clock 由組合邏輯產生」，會有 glitch 與自我觸發問題，要能說出為什麼這是禁止的寫法。
+`);
+
+Q('ckt', 2, 2, '如何用兩個 latch 組成一顆 D flip-flop？', String.raw`
+= **Master–slave 結構**：第一個 latch（master）在 **clk = 0 時透明**，第二個 latch（slave）在 **clk = 1 時透明**。clk 為低時 master 跟著 D 走、slave 保持；clk 上升的瞬間 master 關閉、把當下的 D 鎖住，slave 打開把它送到 Q → 整體行為就是**上升沿觸發的 DFF**。兩個 latch 的致能相反，任何時刻只有一個透明，資料不會直接穿過。
+
+延伸：
+- 互換致能極性就是下降沿觸發 DFF。
+- **Setup time** 來自 master 要在時脈邊沿前穩定鎖住資料；**hold time** 來自時脈邊沿後 master 的輸入傳輸閘需要一點時間才完全關閉。
+- Scan chain 中的 **lockup latch** 就是利用 latch 在不同時脈域之間借半個週期、修正 hold 問題。
+`, String.raw`
+// 行為描述（概念用）
+always @* if (!clk) m = d;     // master：clk = 0 透明
+always @* if ( clk) q = m;     // slave ：clk = 1 透明  → 上升沿觸發
+`);
+
+Q('ckt', 3, 1, '如何只用 2 對 1 MUX（加上常數 0、1）做出 NOT、AND、OR、XOR、NAND？', String.raw`
+= 2:1 MUX 寫成 «y = s ? i1 : i0»，把變數接到 select、把另一個變數或常數接到資料端，就能做出任何邏輯閘（MUX 是**功能完備**的）。
+
+| 閘 | MUX 接法 | 數量 |
+| NOT a | «a ? 0 : 1» | 1 |
+| AND(a,b) | «a ? b : 0» | 1 |
+| OR(a,b) | «a ? 1 : b» | 1 |
+| XOR(a,b) | 先做 «nb = b ? 0 : 1»，再 «a ? nb : b» | 2 |
+| XNOR(a,b) | 先做 nb，再 «a ? b : nb» | 2 |
+| NAND(a,b) | 先做 nb，再 «a ? nb : 1» | 2 |
+| NOR(a,b) | 先做 nb，再 «a ? 0 : nb» | 2 |
+
+相關變形：
+- **用 inverter + MUX 做 XOR**：«a ? ~b : b»（1 個 INV + 1 個 MUX）。
+- **用 MUX 做全加器**：«p = a ^ b»（用 MUX 做），«sum = p ? ~cin : cin»，«cout = p ? cin : a»。
+- **用 MUX 做乘法器**：每個部分積 «b[i] ? a : 0» 就是一排 AND（或 MUX），再移位相加。
+`);
+
+Q('ckt', 3, 1, '用 NAND 拼出 OR、用 NOR 拼出 AND、用 NAND 拼出 XOR，各需要幾個閘？', String.raw`
+= 由 De Morgan：**OR(a,b) = NAND(~a, ~b)**，而 «~a = NAND(a,a)» → **3 個 NAND**。**AND(a,b) = NOR(~a, ~b)**，«~a = NOR(a,a)» → **3 個 NOR**。**XOR 用 4 個 NAND**：«n = NAND(a,b)»，«y = NAND(NAND(a,n), NAND(b,n))»。NAND 和 NOR 都是**功能完備（universal）**的閘。
+
+常見組合：
+| 目標 | 用 NAND | 用 NOR |
+| NOT | 1 | 1 |
+| AND | 2（NAND + NOT） | 3 |
+| OR | 3 | 2（NOR + NOT） |
+| XOR | 4 | 5 |
+| XNOR | 5 | 4 |
+
+> CMOS 中 NAND 比 NOR 常用：NAND 的 NMOS 串聯、PMOS 並聯，因為 PMOS 遷移率較低，讓 PMOS 並聯比較省面積、速度較好。
+`);
+
+Q('ckt', 2, 1, '用 PMOS / NMOS 畫出 INV 和 NAND，並說明原理。', String.raw`
+= **INV**：一顆 PMOS 接 VDD、一顆 NMOS 接 GND，閘極接輸入、汲極接在一起當輸出。輸入 0 時 PMOS 導通 → 輸出 1；輸入 1 時 NMOS 導通 → 輸出 0。**2 輸入 NAND**：**兩顆 PMOS 並聯**接 VDD，**兩顆 NMOS 串聯**接 GND。只有 a、b 都為 1 時串聯的 NMOS 才全部導通、輸出拉到 0；任一輸入為 0 時對應 PMOS 導通、輸出為 1。
+
+規則（互補 CMOS）：
+- Pull-down（NMOS）網路實現 «~Y» 的條件：AND 關係用串聯、OR 關係用並聯。
+- Pull-up（PMOS）網路是 pull-down 的對偶：串聯 ↔ 並聯互換。
+- NOR：NMOS 並聯、PMOS 串聯。
+
+延伸追問：
+- 為什麼 PMOS 通常比 NMOS 寬？→ 電洞遷移率較低，要加寬才能有相近的驅動力。
+- 為什麼 NAND 比 NOR 好？→ NOR 的 PMOS 串聯，速度慢、面積大。
+`, String.raw`
+            VDD                         VDD      VDD
+             |                           |        |
+           |[ PMOS ←─ A              A ─]|  B ─]| PMOS（並聯）
+             |                           |________|
+   A ───────┤├──── Y                              |──── Y
+             |                                    |
+           |[ NMOS ←─ A                   A ─]| NMOS
+             |                                    |      （串聯）
+            GND                           B ─]| NMOS
+                                                  |
+        INV                                      GND
+                                              2-input NAND
+`, 'txt');
+
+Q('ckt', 2, 2, 'RCA（ripple carry adder）和 CLA（carry lookahead adder）有什麼差別？合成時怎麼決定用哪一種？', String.raw`
+= **RCA**：全加器串接，進位一級一級傳，延遲 O(N)、面積最小。**CLA**：先算每一位的 **generate «g = a·b»** 與 **propagate «p = a ⊕ b»**，用 «c(i+1) = g(i) + p(i)·c(i)» 展開，平行算出各位的進位，延遲 O(log N)，面積與繞線較大。還有 carry-select、carry-skip、Kogge-Stone / Brent-Kung 等 prefix adder，在面積與速度之間取捨。
+
+合成時怎麼選？
+- 一般寫 «a + b» 就好，**合成工具（DC 的 DesignWare）會依時序約束自動挑實作**：時序寬鬆用 RCA 類（省面積），時序緊就換成 CLA / parallel-prefix 類。
+- 所以「下什麼 constraint」的答案是：**用 clock period（以及 I/O delay）決定時序壓力**；想強制某種實作，可以直接實例化 DesignWare 元件並指定 implementation，或用工具指令限定可用的架構（依工具版本）。
+- 要省面積：放寬時序、設定 area 目標、避免過緊的約束。
+
+| 架構 | 延遲 | 面積 |
+| RCA | O(N) | 最小 |
+| Carry-select | O(√N) | 中 |
+| CLA / prefix | O(log N) | 大 |
+`);
+
+Q('ckt', 2, 2, '取絕對值的電路怎麼設計？二補數的 −1 除以 2 等於多少？', String.raw`
+= **絕對值**：«abs = x[N-1] ? (~x + 1) : x»（負數就取二補數）。要注意**最小負數 −2^(N−1) 沒有對應的正數**，結果會溢位成自己，常見處理是輸出多 1 bit 或飽和到最大正數。**−1 / 2**：看實作方式——**算術右移 «>>> 1» 得到 −1**（往負無限大取整，floor）；**C 語言的整數除法得到 0**（往 0 取整）。硬體若要和軟體一致，負數要先加 1（加 2^k − 1）再右移。
+
+例子（8-bit）：
+- −1 = 8'hFF，«>>> 1» → 8'hFF = −1。
+- −3 «>>> 1» → −2；C 的 −3/2 → −1。
+
+延伸：
+- 硬體中常用「右移」代替除以 2 的冪次，**取整方式不同是常見的 bug 來源**（DSP、影像縮放）。
+- 四捨五入：先加 2^(k−1) 再右移。
+`, String.raw`
+// 絕對值（輸出多 1 bit 避免 -128 溢位）
+wire [N:0] abs_x = x[N-1] ? ({1'b0, ~x} + 1'b1) : {1'b0, x};
+
+// 有號數除以 2^k，往 0 取整（和 C 一致）
+wire signed [N-1:0] q = (x + (x[N-1] ? ((1 << k) - 1) : 0)) >>> k;
+`);
+
+Q('ckt', 1, 3, '硬體怎麼實作「除以 5」？', String.raw`
+= 除以常數**不要用通用除法器**。常見做法：**乘以倒數再右移**：«x / 5 ≈ (x × M) >> s»，M = round(2^s / 5)，選夠大的 s 讓整個輸入範圍都精確（例如 16-bit 無號數：«(x × 52429) >> 18» 對所有 16-bit 值都精確）；乘以常數可以再拆成**移位加法**。若可以多拍完成，用**restoring / non-restoring 迭代除法**每拍算 1 bit 商；若輸入位寬很小，直接用**查表**。
+
+比較：
+| 方法 | 延遲 | 面積 |
+| 常數乘法 + 移位 | 1 拍（可管線） | 中（一個常數乘法器） |
+| 迭代除法 | N 拍 | 小 |
+| 查表 | 1 拍 | 位寬小時最小 |
+
+延伸：
+- 只要判斷能否被 5 整除：可以用餘數狀態機（同「被 7 整除」那題的想法）。
+- 驗證：寫 testbench 窮舉所有輸入和軟體結果比對，證明常數選得夠精確。
+`);
+
+Q('ckt', 2, 1, '各種計數器：加減計數器、Johnson counter、ring counter、Gray counter 有什麼差別？', String.raw`
+= **Binary 加/減計數器**：最省 FF（log2 N），但多 bit 同時翻轉、有進位鏈。**Ring counter**：N 個 FF 循環移動一個 1（one-hot），N 個狀態，解碼最簡單但 FF 最多。**Johnson counter（扭環）**：最後一級反相回授，N 個 FF 有 2N 個狀態，每次只變 1 bit，解碼只需 2 輸入閘，無 glitch。**Gray counter**：每次只變 1 bit，用於跨時脈（AFIFO 指標）、低功耗。
+
+| 類型 | FF 數（M 個狀態） | 每次變化 bit 數 | 用途 |
+| Binary | log2 M | 可能多個 | 一般計數 |
+| Ring | M | 2 | 簡單解碼、序列控制 |
+| Johnson | M/2 | 1 | 無 glitch 解碼、分頻 |
+| Gray | log2 M | 1 | CDC 指標、低功耗 |
+
+常見追問：
+- 「計數器從 input 到 output 要幾個 cycle？」→ 輸入在第 1 拍被取樣、輸出是暫存器時在下一拍可見，要依是否有輸入暫存、輸出暫存逐拍數清楚。
+- 「Johnson counter 的非法狀態怎麼辦？」→ 上電可能落入非法循環，要加自我修正邏輯或可靠的 reset。
+`, String.raw`
+// 4-bit Johnson counter：0000→1000→1100→1110→1111→0111→0011→0001→0000
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) j <= 4'b0000;
+  else        j <= {~j[0], j[3:1]};
+`);
+
+Q('ckt', 2, 2, '序列產生器：重複輸出指定序列（例如 001011），有哪些寫法？', String.raw`
+= 三種常見寫法：**(1) 移位暫存器循環**：把序列放進 N-bit 暫存器，每拍循環移位、輸出最高位，最直觀；**(2) 計數器 + 查表（case）**：計數 0..N−1，用 case 輸出對應 bit；**(3) FSM**：每個狀態輸出一個 bit。若是**偽隨機序列**則用 LFSR。
+
+比較：
+- 移位循環：N 個 FF，改序列只要改初始值，最常用。
+- 計數器 + case：log2 N 個 FF + 組合邏輯，序列長時較省。
+- 能否用更少 FF 產生？→ 找出能用最少位元表示「下一個狀態」的回授函數（序列產生器的最小狀態設計），面試偶爾會問。
+`, String.raw`
+// 循環輸出 001011
+reg [5:0] sh;
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) sh <= 6'b001011;
+  else        sh <= {sh[4:0], sh[5]};
+assign seq_out = sh[5];
+`);
+
+Q('ckt', 2, 2, '自動販賣機 FSM：可投 5 元與 10 元，商品 15 元，需要找零，怎麼設計？', String.raw`
+= 用狀態記錄**目前已投入金額**：S0（0 元）、S5、S10。投 5 元或 10 元時轉移狀態，累計 ≥ 15 時**出貨並回到 S0**，超過 15（投到 20）時**同時找零 5 元**。輸出用 Mealy（同一拍出貨）或 Moore（多一個出貨狀態、晚一拍）。
+
+狀態轉移（Mealy）：
+| 目前 | 投 5 | 投 10 |
+| S0 | S5 | S10 |
+| S5 | S10 | S0，出貨 |
+| S10 | S0，出貨 | S0，出貨 + 找 5 元 |
+
+要主動說明的點：
+- 同一拍同時投 5 和 10 是否可能（通常規格排除，或定義優先順序）。
+- 投幣訊號是否只有一拍（機械訊號要先 debounce + 邊沿偵測）。
+- 出貨與找零訊號要用暫存器輸出，避免 glitch 驅動外部馬達。
+`, String.raw`
+localparam S0 = 2'd0, S5 = 2'd1, S10 = 2'd2;
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) begin st <= S0; vend <= 0; change <= 0; end
+  else begin
+    vend <= 0; change <= 0;
+    case (st)
+      S0 : if (c5) st <= S5; else if (c10) st <= S10;
+      S5 : if (c5) st <= S10; else if (c10) begin st <= S0; vend <= 1; end
+      S10: if (c5) begin st <= S0; vend <= 1; end
+           else if (c10) begin st <= S0; vend <= 1; change <= 1; end
+      default: st <= S0;
+    endcase
+  end
+`);
+
+Q('ckt', 2, 1, '紅綠燈控制器 FSM 怎麼設計？', String.raw`
+= 狀態依照燈號循環：**綠 → 黃 → 紅 → 綠**（雙向路口則是 南北綠/東西紅 → 南北黃 → 東西綠/南北紅 → 東西黃）。每個狀態搭配一個**計時器**，計數到該狀態的持續時間才轉移；行人按鈕、夜間閃黃燈等是額外輸入。
+
+設計重點：
+- **FSM + 計數器分離**：狀態決定目前要數多久，計數器數完產生 «timeout» 讓狀態前進。
+- 秒級時間要先用**分頻或 tick 產生器**（例如每 1 秒一個 enable 脈衝），不要用超大計數器直接數系統時脈。
+- 輸出（燈號）用暫存器輸出；非法狀態回到安全狀態（全紅）。
+- 面試加分：講出「安全狀態優先」——異常時進入全紅或閃黃，而不是隨便回到某個綠燈。
+`, String.raw`
+localparam NS_G = 2'd0, NS_Y = 2'd1, EW_G = 2'd2, EW_Y = 2'd3;
+wire [7:0] dur = (st == NS_G || st == EW_G) ? 8'd30 : 8'd3;   // 綠 30 秒、黃 3 秒
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) begin st <= NS_G; t <= 0; end
+  else if (tick_1s) begin
+    if (t == dur - 1) begin t <= 0; st <= st + 2'd1; end      // 4 個狀態循環
+    else t <= t + 1'b1;
+  end
+`);
+
+Q('ckt', 3, 2, '串轉並、並轉串電路怎麼寫？要注意什麼？', String.raw`
+= **串轉並（serial-to-parallel）**：每拍把一個 bit 移入 shift register，同時計數，收滿 N bit 時把結果鎖到輸出暫存器並發出一拍 «valid»。**並轉串（parallel-to-serial）**：«load» 時把整筆資料載入 shift register，之後每拍移出一個 bit，計數到 N 時拉 «done» 或接受下一筆。
+
+要說明的細節：
+- **bit 順序**：MSB first 還是 LSB first。
+- **對齊**：串列資料從哪一拍開始算第 0 bit（通常有 start / frame 訊號）。
+- **連續傳輸**：並轉串在最後一個 bit 送出的同一拍就能載入下一筆，才能做到無間隙（back-to-back）。
+- 輸出用暫存器、valid 只有一拍。
+`, String.raw`
+// 串轉並：MSB first，收滿 8 bit 輸出一次
+reg [2:0] cnt; reg [7:0] sh;
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) begin cnt <= 0; vld <= 0; end
+  else begin
+    vld <= 0;
+    if (din_vld) begin
+      sh  <= {sh[6:0], din};
+      cnt <= cnt + 1'b1;
+      if (cnt == 3'd7) begin dout <= {sh[6:0], din}; vld <= 1'b1; end
+    end
+  end
+
+// 並轉串：load 後依序送出 MSB
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) begin busy <= 0; k <= 0; end
+  else if (load && !busy) begin ps <= pdata; busy <= 1; k <= 0; end
+  else if (busy) begin ps <= {ps[6:0], 1'b0}; k <= k + 1'b1; if (k == 3'd7) busy <= 0; end
+assign sout = ps[7];
+`);
+
+Q('ckt', 2, 3, '資料位寬轉換：8-bit 輸入轉成 12-bit 輸出（非整數倍），怎麼設計？', String.raw`
+= 用一個**夠寬的緩衝暫存器 + 目前有效位元數計數**：每來一筆 8-bit 就併入緩衝區，有效位元數 +8；只要有效位元數 **≥ 12** 就輸出最前面的 12 bit、有效位元數 −12。8 和 12 的最小公倍數是 24，所以**每 3 筆輸入產生 2 筆輸出**，緩衝區最多需要 8 + 12 − 1 = 19 bit（取 20 或 24 bit）。
+
+設計要點：
+- 先定義 bit 順序（先到的放高位還是低位）。
+- 輸入輸出若都有 valid/ready，要處理**反壓**：緩衝區快滿時拉低輸入 ready。
+- 整數倍轉換（例如 8→32）就是收滿 4 筆輸出一次的串並轉換特例；反向（32→8）則是一筆拆 4 拍。
+- 驗證：寫參考模型把輸入串成 bit stream，再每 12 bit 切一次比對。
+`, String.raw`
+// 8 → 12：buf 低位是較晚到的資料，有效位元靠高位對齊
+reg  [23:0] buff;                                 // 有效位元靠高位對齊
+reg  [4:0]  n;                                    // 目前有效位元數（0~11）
+wire [23:0] merged = in_vld ? (buff | ({16'd0, din} << (5'd16 - n))) : buff;
+wire [4:0]  n_in   = n + (in_vld ? 5'd8 : 5'd0);
+always @(posedge clk or negedge rst_n)
+  if (!rst_n) begin buff <= 0; n <= 0; out_vld <= 0; end
+  else if (n_in >= 5'd12) begin                   // 湊滿 12 bit：輸出最高的 12 bit
+    dout    <= merged[23:12];
+    out_vld <= 1'b1;
+    buff    <= merged << 12;
+    n       <= n_in - 5'd12;
+  end else begin
+    out_vld <= 1'b0;
+    buff    <= merged;
+    n       <= n_in;
+  end
+`);
+
+Q('ckt', 3, 2, '慢時脈的資料傳到快時脈，快時脈會重複取到同一筆資料，怎麼解決？請畫出電路。', String.raw`
+= 慢時脈的一個訊號會在快時脈維持好幾拍，若直接使用，快時脈會把同一筆資料**處理很多次**。解法：讓來源端提供一個「資料更新」的指示，快時脈端用**同步器 + 邊沿偵測**把它變成**只有一拍的 enable**，只在那一拍取樣資料。
+
+電路（以 valid 準位或 toggle 為例）：
+1. 慢時脈端：每有一筆新資料，資料暫存器更新，同時把 «tog» 翻轉（或拉 valid）。
+2. 快時脈端：«tog» 經過兩級 FF 同步（s1、s2），再多一級 s3。
+3. «pulse = s2 ^ s3»（toggle 版本）或 «s2 & ~s3»（valid 上升沿版本）→ 只有一拍。
+4. 在 pulse 那一拍取樣慢時脈的資料匯流排；因為資料在慢時脈中已經穩定好幾拍，多 bit 資料此時是安全的（這就是 **MCP / 資料保持型同步**）。
+
+面試追問：
+- 為什麼資料不用逐 bit 同步？→ 資料比控制訊號早穩定、且在快時脈取樣期間保持不變，只有控制訊號需要同步。
+- 如果慢時脈端每拍都有新資料？→ 慢到快時，快時脈至少要比慢時脈快到能完成「同步 + 偵測」（約 2～3 個快時脈週期），否則要改用 AFIFO。
+`, String.raw`
+ 慢時脈域                     │        快時脈域
+ data_reg ════════════════════╪══════════════════════╗
+                              │                      ▼
+ tog ──────────────────────►[FF s1]─►[FF s2]─►[FF s3] [capture reg] ← en
+                              │          │       │        ▲
+                              │          └──►(XOR)◄┘      │
+                              │                 └── pulse ┘
+`, 'txt');
+
+Q('ckt', 2, 2, '「給你一張波形圖，寫出對應的 Verilog」這類題目怎麼解？', String.raw`
+= 步驟：**(1) 先標出時脈邊沿，逐拍列出每個訊號的值**；**(2) 判斷輸出是暫存器輸出（邊沿後才變）還是組合輸出（和輸入同時變）**；**(3) 找出因果關係**：哪個輸入在哪一拍造成輸出改變，延遲幾拍；**(4) 判斷是否需要狀態（計數器、FSM）**；**(5) 寫出 RTL 後，用同一張波形逐拍驗證一次**。
+
+常見波形類型：
+- 邊沿偵測（輸出一拍脈衝）。
+- 計數器 / 分頻（固定週期翻轉）。
+- 握手（req/ack、valid/ready）。
+- 延遲線、移位、序列偵測。
+- 脈衝展寬、debounce。
+
+技巧：
+- 輸出比輸入晚一拍改變 → 通常是一級暫存器。
+- 輸出和輸入同一拍改變 → 組合邏輯或 Mealy 輸出。
+- 寫完主動說明 reset 值、邊界情況，並提議用 testbench 模擬確認（很多主管會請你回家模擬後寄波形）。
+`);
+
+Q('ckt', 1, 2, '給 8 個數字，找出相加等於 29 的組合，不要用暴力解，你怎麼想？', String.raw`
+= 這是**子集合和（subset sum）**問題。暴力解要試 2^8 = 256 種組合；較好的做法是**動態規劃**：建立「可達成的總和」集合，依序加入每個數字，記錄每個總和是由哪些數組成，最後看 29 是否可達並回溯出組合，複雜度 O(N × 目標值)。在硬體中可以用**一個 bit vector 表示可達總和**：每處理一個數字 x，«reach = reach | (reach << x)»，一拍處理一個數字。
+
+面試官在看的是：
+- 能不能先釐清題意（數字是否可重複使用、是否有負數、要一組解還是所有解）。
+- 能不能把問題轉成已知的演算法並估計複雜度。
+- 能不能想到硬體友善的平行做法（bit-vector 位移 OR）。
+
+延伸：
+- 排序後用**剪枝回溯**（目前總和超過 29 就停止）也比單純暴力快。
+- 若是「選兩個數相加等於 29」就是 two-sum：用排序 + 雙指標或 hash。
+`, String.raw`
+// 硬體版：reach[s] = 1 代表總和 s 可以由目前處理過的數字組成
+reg [63:0] reach;
+always @(posedge clk or negedge rst_n)
+  if (!rst_n)      reach <= 64'd1;                 // 只有總和 0 可達
+  else if (x_vld)  reach <= reach | (reach << x);  // 加入數字 x
+assign found = reach[29];
+`);
+
+})();
+// ================= 數位 IC 面試題庫：面試心得補充觀念題（各公司實際考過） =================
+(() => {
+const A = window.IV_Q = window.IV_Q || [];
+const Q = (c, f, l, t, h, k, kt) => A.push({ c, f, l, t, h, k, kt });
+
+// ---------------- RTL / 數位邏輯觀念 ----------------
+Q('rtl', 3, 1, 'always @(posedge clk or negedge rst) 裡有寫 negedge rst 和沒寫有什麼差別？', String.raw`
+= **有寫**：rst 在敏感列表中，是**非同步 reset**——rst 一拉低，FF 立刻清除，不必等時脈；合成成**帶 async clear/set 腳位的 FF**。**沒寫**（只有 posedge clk，裡面用 if(!rst)）：是**同步 reset**——要等下一個時脈上升沿才清除；合成成**一般 FF + D 端前面的 AND/MUX 邏輯**。
+
+比較：
+| 項目 | 非同步 reset | 同步 reset |
+| 生效 | 立即，不需時脈 | 要有時脈邊沿 |
+| 電路 | 帶 CLR 的 FF | D 端多一層邏輯 |
+| 時序 | 釋放時要滿足 recovery/removal | reset 路徑和一般資料路徑一起做 STA |
+| 風險 | 釋放不同步 → 亞穩態 | reset 脈衝太短可能被漏掉；時脈停時無法 reset |
+
+業界常用：**非同步 assert、同步 de-assert**（reset synchronizer）。
+
+! 陷阱：敏感列表寫了 «negedge rst»，裡面卻寫 «if (rst)»（極性寫反），或同一個 always 混用兩種 reset，會造成模擬與合成不一致。
+`);
+
+Q('rtl', 3, 1, '給一段 Verilog，怎麼判斷它是組合邏輯還是循序邏輯？', String.raw`
+= 看**輸出是否需要「記住」過去的值**：**有時脈邊沿（posedge / negedge）的 always** → 循序邏輯（FF）；**always @* / always_comb 且所有路徑都對輸出賦值** → 組合邏輯；**always @* 但某些路徑沒有賦值**（if 缺 else、case 不完整）→ 會推論出 **latch**（電位觸發的循序元件）；**assign** → 組合邏輯。
+
+常見追問：
+- «reg» 一定是暫存器嗎？→ **不是**。reg 只是 Verilog 的變數型別，在完整賦值的組合 always 中，reg 一樣是組合邏輯；硬體種類由寫法決定，不由型別名稱決定。
+- 時序 always 中 if 沒有 else 會產生 latch 嗎？→ **不會**，那只是 FF 保持原值（enable FF）。意外的 latch 只來自**組合**過程的漏賦值。
+- case 條件沒寫滿會合成出什麼？→ 組合 always 中會產生 latch；補 default 或在開頭給預設值就會變回 MUX。
+`);
+
+Q('rtl', 3, 2, 'if-else、三元運算子 ?: 和 case 合成出來的電路有什麼差異？', String.raw`
+= **if-else if 鏈**：有**優先權**，合成成串接的 2:1 MUX（priority MUX），越前面的條件越靠近輸出、延遲越短。**?: 三元運算子**：一個就是一個 2:1 MUX；巢狀的 ?: 一樣是優先權鏈。**case**：各分支在語意上是**平行比對**，若條件互斥，可以合成成**平行 MUX（AND-OR 結構）**，延遲較平均。實際上合成工具會做最佳化，條件互斥時三者結果常常相同；差異主要在**優先權語意與 latch 風險**。
+
+| 寫法 | 電路傾向 | 注意 |
+| if / else if | 優先權 MUX 鏈 | 條件多時關鍵路徑長；晚到的訊號放前面 |
+| ?: | 2:1 MUX | 適合 assign，不會產生 latch |
+| case | 平行 MUX / 解碼 | 沒寫滿且無 default → latch；可用 unique / priority 表達意圖 |
+
+> 時序技巧：把**最晚到的訊號放在最後一級 MUX 的 select**（最靠近輸出），可以縮短關鍵路徑。
+`);
+
+Q('rtl', 2, 1, 'Register（flip-flop）和 latch 有什麼差別？edge-triggered 和 level-sensitive 是什麼意思？', String.raw`
+= **Flip-flop 是邊沿觸發（edge-triggered）**：只在時脈的上升（或下降）沿那一瞬間取樣 D，其他時間輸出不變。**Latch 是電位觸發（level-sensitive）**：enable 為有效準位期間是**透明**的（輸出跟著輸入走），enable 無效時才鎖住。
+
+| 項目 | Flip-flop | Latch |
+| 觸發方式 | 邊沿 | 準位 |
+| 面積 | 約兩個 latch | 較小 |
+| 時序分析 | 簡單 | 有 time borrowing，較複雜 |
+| glitch | 只在邊沿取樣，較不受影響 | 透明期間 glitch 會直接穿過 |
+| 用途 | 一般同步設計 | ICG 內部、高效能 pipeline、lockup latch |
+
+> 一顆 DFF = 兩個相反致能的 latch（master–slave）。
+`);
+
+Q('rtl', 2, 1, 'Glitch 產生的原因是什麼？什麼情況下會出問題？', String.raw`
+= Glitch 來自**同一個輸入變化經過不同延遲的路徑**到達同一個閘（**reconvergent fanout**）：例如 «y = a & ~a» 理論上永遠為 0，但 ~a 比 a 慢一點，就會在 a 上升時出現一個很窄的 1。多個輸入同時變化、各自延遲不同也會造成。在**同步設計中只要 STA 通過就沒關係**，因為 FF 只在邊沿取樣穩定值。
+
+會出問題的地方：
+- **時脈、非同步 reset、latch enable** 被組合邏輯驅動 → glitch 直接觸發電路。
+- **跨時脈訊號**在同步器前有組合邏輯 → glitch 可能被對方時脈取樣成真事件。
+- **晶片輸出腳**直接由組合邏輯驅動。
+- 功耗（額外切換）、側通道洩漏（masking 失效）。
+
+解法：關鍵訊號用暫存器輸出；時脈 gating 用 ICG；CDC 前先在來源時脈暫存。
+`);
+
+Q('rtl', 2, 2, '寫 RTL 時 MUX 要放在哪裡才能省面積或改善時序？什麼是 operator sharing？', String.raw`
+= **省面積**：把 MUX **放在運算子前面**，讓多個互斥的運算共用同一個運算單元。例如 «y = sel ? (a + b) : (c + d)» 需要兩個加法器，改寫成 «y = (sel ? a : c) + (sel ? b : d)» 只要一個加法器（resource sharing）。**改善時序**：反過來，把運算放在 MUX 前面平行計算、**晚到的 select 訊號只控制最後一級 MUX**，關鍵路徑變短但面積變大。
+
+取捨：
+| 寫法 | 面積 | 時序 |
+| 先選再算（共用運算子） | 小 | select 要經過運算子，路徑長 |
+| 先算再選（複製運算子） | 大 | select 只過一級 MUX，路徑短 |
+
+> 合成工具也會自動做 resource sharing，但前提是寫法讓它看得出運算互斥；關鍵路徑上的訊號要自己安排位置。
+`);
+
+Q('rtl', 2, 3, '假設時序寬鬆（例如週期從 1T 放寬到 10T），已經選了最小面積的加法器和乘法器，還能怎麼做出面積最小的電路？', String.raw`
+= 核心是**用時間換面積（folding / time-multiplexing）**：既然有 10 拍才需要一個結果，就**把運算拆成多拍、重複使用同一個小運算單元**。
+
+具體手法：
+1. **資源共用**：多個加法 / 乘法共用一個運算單元，用 FSM 控制每拍做哪一步。
+2. **Bit-serial / digit-serial 運算**：例如 16×16 乘法改成每拍處理 1～4 bit 的**移位相加乘法器**，加法器寬度變小。
+3. **降低位寬**：分析實際需要的精度，裁掉多餘位元。
+4. **用 SRAM / register file 取代大量 FF**（資料量大時 SRAM 每 bit 面積小很多）。
+5. **減少 reset FF**：資料路徑不需要 reset 的暫存器拿掉 reset（reset FF 面積較大）。
+6. **演算法層面**：用移位加法取代常數乘法、用查表取代複雜函數、把乘法改成 shift-and-add。
+7. **使用 multicycle constraint**：讓工具知道路徑有多個週期可用，就能選最小的 cell。
+
+> 回答時要主動說「代價是 latency 和控制邏輯變複雜」，並估計需要幾拍，展現面積–時間取捨的思考。
+`);
+
+Q('rtl', 2, 2, 'Fixed point 和 floating point 有什麼差別？怎麼評估需要多少 bit 才夠精準？', String.raw`
+= **Fixed point**：小數點位置固定（例如 Q8.8），硬體就是整數運算，面積小、速度快，但**動態範圍有限**、需要自己管理溢位與縮放。**Floating point**：符號 + 指數 + 尾數（IEEE 754），動態範圍大、精度相對固定，但加法要對齊指數、正規化，**硬體面積與延遲大很多**。
+
+評估位寬的方法：
+1. **先做浮點參考模型**（MATLAB / Python / C）當作黃金結果。
+2. **分析動態範圍**：每個中間訊號的最大值決定整數位數，避免溢位（或加飽和）。
+3. **分析精度需求**：小數位數決定量化誤差；每多 1 bit，量化雜訊 SQNR 約提升 6 dB。
+4. **Bit-true 模擬**：用定點模型跑大量真實資料，量測 SNR / BER / PSNR / 分類準確率等系統指標，逐步減少位寬，直到剛好滿足規格。
+5. 考慮**累加器位寬成長**（N 個數相加要多 log2 N bit）與乘法結果加倍的位寬。
+
+> 面試加分：「我會先決定系統級指標（例如 SNR ≥ 60 dB），再用 bit-true 模型掃位寬，找出每個節點最小的位數」。
+`);
+
+Q('rtl', 2, 2, 'SystemVerilog 的陣列有哪些種類？fork-join、join_any、join_none 有什麼差別？', String.raw`
+= **陣列**：**fixed-size array**（大小固定，分 packed / unpacked）、**dynamic array**（«int d[]»，用 «new[n]» 配置）、**associative array**（«int a[string]»，用 key 存取，適合稀疏資料如記憶體模型）、**queue**（«int q[$]»，可 push / pop，最常用在 scoreboard）。**fork-join**：等**所有**子執行緒結束才繼續；**join_any**：**任一個**結束就繼續（其他仍在跑）；**join_none**：**不等待**，立刻繼續。搭配 «disable fork»（停掉子執行緒）與 «wait fork»（等所有子執行緒結束）。
+
+常用方法：
+| 類型 | 方法 |
+| dynamic array | new[]、size()、delete() |
+| associative | num()、exists()、delete()、first()/next() |
+| queue | push_back()、pop_front()、insert()、size() |
+| 所有陣列 | sort()、unique()、find_first()、sum() 等 locator / reduction |
+
+常見用途：
+- join_any + disable fork：實作 **timeout**（等事件或等逾時，先到者勝）。
+- join_none：在 run_phase 中同時啟動多個背景任務（monitor、watchdog）。
+
+> 三星、AMD 等 DV 職缺常考筆試：陣列操作、fork-join 的執行順序、class 的 handle 與 copy。
+`, String.raw`
+// timeout 寫法
+fork
+  begin wait (done); end
+  begin #10us; $error("timeout"); end
+join_any
+disable fork;
+`);
+
+Q('ver', 2, 2, '驗證常見的編碼陷阱：handle 複製、!= vs !==、randomize 失敗、|-> vs |=> 各是什麼？', String.raw`
+= 四個高頻陷阱：**(1) 複製到 handle 而不是物件**：«b = a» 只複製 handle，monitor 若重複使用同一個 transaction 物件，scoreboard 佇列裡的每一筆都會指向最後的內容 → 每筆都要 «new» 或 «clone / copy»。**(2) 比較用 «!==»**：«!=» 遇到 X/Z 會得到 X，if(X) 不會進入真分支而**漏報錯誤**；«!==» 是四態比較，結果一定是 0/1。**(3) randomize() 失敗要檢查**：約束衝突時回傳 0，物件保持舊值，若不檢查會以為拿到新的隨機值 → «if (!tr.randomize())» 時立刻用 uvm_error 報錯。**(4) SVA 蘊含**：«|->» 後件從**前件結束的同一拍**開始檢查，«|=>» 從**下一拍**開始。
+
+補充：
+- inline constraint（«randomize() with {...}»）會和 class 內啟用的約束**同時生效**，兩者矛盾就會失敗。
+- functional coverage 與 code coverage 都要看，而且**兩者都不保證結果正確**，必須搭配 scoreboard 與 assertion。
+- objection 忘記 raise → run_phase 在時間 0 就結束，測試「通過」但其實什麼都沒跑。
+`);
+
+Q('ver', 2, 2, 'MCDF（多通道資料整形器）的仲裁怎麼做？驗證時要列哪些測試點？', String.raw`
+= MCDF 是常見的驗證練習設計（Arm、IC 驗證課程常以它為例）：**多個 channel 各有一個 FIFO 收資料**，**arbiter 依暫存器設定的優先權選擇 channel**，**formatter 把資料打包成固定長度的封包輸出**，**暫存器介面**設定各 channel 的 enable、優先權與封包長度。仲裁一般是**依優先權選最高者**，**同優先權時依固定規則（例如 channel ID 小的先，或 round-robin，依規格版本）**，並且**一個封包傳完才換 channel**。
+
+測試點（test points）整理：
+| 類別 | 測試點 |
+| 暫存器 | 預設值、讀寫、唯讀欄位、非法位址、保留位 |
+| channel | 單 channel 送資料、channel enable/disable、FIFO 滿時反壓、FIFO 水位暫存器 |
+| 仲裁 | 不同優先權、同優先權的順序、所有 channel 同時請求、優先權動態修改、無飢餓 |
+| formatter | 各種封包長度、封包邊界、下游 ready 反壓、資料完整性與順序 |
+| reset / 異常 | 傳輸中 reset、非法設定、FIFO overflow/underflow |
+| 覆蓋率 | channel × 優先權 × 封包長度的 cross coverage |
+
+> 面試時如果你沒做過 MCDF，可以把它類比成「多個 DMA channel 經過仲裁送到一個輸出介面」，用同樣的架構分析測試點。
+`);
+
+// ---------------- STA / 時序 ----------------
+Q('sta', 3, 1, 'STA 和 DTA（動態時序分析 / 帶 SDF 的模擬）有什麼差別？', String.raw`
+= **STA（Static Timing Analysis）**：不用測試向量，把電路拆成時序路徑，用 library 延遲**窮舉檢查所有路徑**是否滿足約束；快、完整，但**不檢查功能、不分析非同步 CDC、完全依賴約束正確**。**DTA（Dynamic Timing Analysis）**：用 **gate-level netlist + SDF 延遲反標**跑模擬，能看到真實的功能行為與時序，但**只能驗證向量有涵蓋到的路徑**，速度很慢。
+
+| 項目 | STA | DTA（timing simulation） |
+| 需要向量 | 否 | 是 |
+| 完整性 | 所有路徑 | 只有被激發的路徑 |
+| 速度 | 快 | 非常慢 |
+| 功能檢查 | 無 | 有 |
+| 用途 | 時序 sign-off | 檢查 reset、X、非同步介面、DFT 模式、STA 例外是否合理 |
+
+STA 的四種路徑：**in→reg、reg→reg、reg→out、in→out**。
+
+> 兩者互補：STA 負責時序 sign-off，帶 SDF 的模擬用來抓 STA 管不到的問題（錯誤的 false path、非同步行為、初始化）。
+`);
+
+Q('sta', 2, 2, 'Setup / hold time 可以是負的嗎？hold time 可以是 0 嗎？cell library 中 FF 的 hold time 有什麼特色？', String.raw`
+= **可以是負的**。Library 中的 setup / hold 是相對 FF **時脈腳位**量測的；FF 內部資料路徑和時脈路徑各有延遲，若內部時脈路徑比資料路徑慢，資料可以在時脈腳位邊沿**之後**才到（負 setup），或在邊沿**之前**就變（負 hold）。**但 setup + hold 構成的取樣窗口寬度一定是正的**。Hold 為 0 或負值是可能的，而且 FF 通常**刻意設計成 hold ≈ 0 或負值**，讓兩個 FF 直接相連（shift register、scan chain）不容易出現 hold 違規。
+
+延伸：
+- library 的 setup/hold 是**查表**得到的，依 data transition 與 clock transition 而變。
+- 負 hold 讓修 hold 的 buffer 變少；但 clock skew 大時仍會違規。
+- 同一個 cell 在不同 corner 的值不同，hold 要在快 corner 簽核。
+`);
+
+Q('sta', 2, 2, 'SDF 檔案裡面有什麼？前模擬（pre-sim）、gate-level sim、post-layout sim 有什麼差別？', String.raw`
+= **SDF（Standard Delay Format）**：由 STA 工具（«write_sdf»）產生，內容包含 **header**（版本、設計名稱、時間單位）、每個 cell instance 的 **IOPATH 延遲**（輸入到輸出的 rise/fall，常為 min:typ:max）、**INTERCONNECT 線延遲**、以及 **TIMINGCHECK**（SETUP、HOLD、RECOVERY、REMOVAL、WIDTH、PERIOD）。模擬器讀入後把延遲反標到 netlist 上，時序檢查違反時會報 timing violation 並產生 X。
+
+模擬層級比較：
+| 模擬 | 用的檔案 | 檢查什麼 |
+| Pre-sim（RTL） | RTL | 功能 |
+| Gate-level（zero / unit delay） | 合成後 netlist | 合成結果功能正確、X 傳播、reset、DFT 插入後的功能 |
+| Post-synthesis with SDF | netlist + 合成 SDF（線延遲估計） | 初步時序 |
+| Post-layout sim | APR 後 netlist + SPEF 萃取後的 SDF | 真實延遲下的功能與時序（含時脈樹） |
+
+> 「post layout simulation 和 gate simulation 差在哪？」→ 都是 gate-level，差在**延遲資訊**：post-layout 的 SDF 含真實的繞線 RC 與 clock tree，最接近晶片實際行為。
+`);
+
+Q('sta', 2, 1, '合成時怎麼決定 PVT corner？合成需要準備哪些檔案、會產生哪些輸出？', String.raw`
+= 合成通常用**最慢的 corner（SS、低電壓、最差溫度）的 .db library** 當 target library，確保 setup 能滿足；hold 一般留到 CTS 之後再處理。指令層面就是設定 «target_library / link_library» 指向該 corner 的 .db，必要時用 «set_operating_conditions» 指定操作條件。先進製程會同時看多個 corner（MCMM 合成）。
+
+合成的輸入：
+| 檔案 | 用途 |
+| RTL（.v / .sv）與 filelist | 設計本身 |
+| Standard cell / SRAM / IP 的 .db | 時序、面積、功耗模型 |
+| SDC | 時脈、I/O delay、例外、DRV |
+| （physical-aware）tech file、TLU+ / QRC、floorplan DEF、LEF | 估計繞線延遲與擁擠度 |
+| UPF（多電源域） | 插入 isolation / level shifter / retention |
+| DesignWare library、script | 運算元件、流程 |
+
+合成的輸出：**gate-level netlist**、**更新後的 SDC**、**SDF**、**SVF（給 LEC 的對應資訊）**、時序 / 面積 / 功耗報告、DFT 插入後的 scan 資訊。
+`);
+
+// ---------------- CDC ----------------
+Q('cdc', 3, 2, '只要打兩級 FF 就能解決所有 CDC 問題嗎？CDC 路徑上有組合邏輯會怎樣？', String.raw`
+= **不能**。2FF 同步器只適用於**單 bit、變化夠慢的準位訊號**。以下情況 2FF 都不夠：**多 bit 相關訊號**（各 bit 延遲不同會取到新舊混合值 → gray、handshake、AFIFO）、**快到慢的單拍脈衝**（可能被漏掉 → toggle / 展寬 / handshake）、**分別同步後又在目的端組合（reconvergence）**、**非同步 reset 的釋放**（要 reset synchronizer）。**同步器前若有組合邏輯**：組合邏輯的 glitch 可能剛好被目的時脈取樣成一個假事件，而且多個來源訊號同時變化時組合輸出不是單調變化 → 規定**跨時脈訊號必須從來源時脈的 FF 直接輸出**。
+
+CDC 方法選擇速記：
+| 訊號 | 方法 |
+| 單 bit 準位 | 2FF（高頻 / 高可靠度用 3FF） |
+| 單 bit 脈衝（快→慢） | toggle synchronizer、脈衝展寬 + 回授 |
+| 多 bit 計數指標 | Gray code + 2FF |
+| 多 bit 任意資料 | handshake（req/ack）、MCP、AFIFO |
+| reset | 非同步 assert、同步 de-assert |
+
+> 「為什麼 clkB 需要第二級 FF？」→ 第一級可能亞穩，第二級給它約一個週期解析，MTBF 才夠大。
+`);
+
+Q('cdc', 2, 2, '一顆晶片上有很多同步器時，MTBF 怎麼算？頻率提高會怎樣？', String.raw`
+= 同步器的失效是獨立的隨機事件，**N 個同步器的整體 MTBF ≈ 單一 MTBF ÷ N**。例如單一同步器 MTBF 5000 年看起來很安全，晶片上有 1000 個就剩 5 年，再乘上出貨量，現場一定會出現失效。**頻率提高時 MTBF 呈指數下降**：MTBF ∝ e^(Tr/τ)，Tr（可用的解析時間）約等於週期減去 clk-to-q 與 setup，頻率從 500 MHz 提高到 2 GHz，Tr 大幅縮短，MTBF 可能從天文數字掉到秒級。
+
+因應：
+- 高頻、先進製程、高可靠度（車用）用 **3 級同步器**或 library 的專用 **synchronizer cell**（τ 較小）。
+- 同步器之間不要有組合邏輯、擺放靠近，保留完整的 Tr。
+- 降低資料變化頻率（fdata）：例如只同步「有變化時」的控制訊號。
+
+> MTBF 很大不代表不會發生，它只是平均間隔；要用「整顆晶片 × 出貨量 × 產品壽命」來評估。
+`);
+
+// ---------------- 低功耗 ----------------
+Q('lp', 3, 1, 'Clock gating 怎麼做？除了 clock gating，大型設計還能怎麼省電？', String.raw`
+= **Clock gating**：暫存器不需要更新時把它的時脈關掉，省下時脈樹與 FF 的動態功耗。做法是使用 **ICG（integrated clock gating）cell**：內部是 **latch + AND**，latch 在時脈低準位時鎖住 enable，避免 enable 在時脈高準位變化而產生 glitch；合成工具能把「有 enable 的暫存器群」自動轉成 ICG。
+
+除了 clock gating：
+| 層級 | 手法 |
+| 架構 | 降低不必要的運算、資料重用、適當的平行度以降壓降頻 |
+| 時脈 | 多層 clock gating（模組級、子系統級）、降頻、關閉不用的 PLL |
+| 電壓 | **DVFS**、**多電壓域（multi-VDD）** |
+| 電源 | **Power gating**（關電 + isolation + retention） |
+| 製程 / cell | **Multi-Vt**（非關鍵路徑用 HVT 降漏電）、長通道 cell |
+| 資料路徑 | **Operand isolation / data gating**（不用時把運算輸入固定，避免無效切換） |
+| 記憶體 | SRAM 的 light sleep / deep sleep / shutdown、存取次數最佳化 |
+| 編碼 | Gray code、bus invert 減少切換 |
+
+> 面試回答「data gating、不同 block 給不同電壓」其實是正確方向，再補上 power gating、DVFS、multi-Vt 就完整了。
+`);
+
+// ---------------- 匯流排 ----------------
+Q('ahb', 3, 1, '面試快答：AHB 怎麼完成 burst 傳輸？APB 和 AHB 的握手各是什麼？', String.raw`
+= **AHB burst**：master 在第一拍送出 **HTRANS = NONSEQ** 與起始位址，之後每拍送 **HTRANS = SEQ** 和遞增（或 wrap）的位址；**HBURST** 指定類型（SINGLE、INCR、WRAP4/INCR4、WRAP8/INCR8、WRAP16/INCR16），**HSIZE** 指定每拍大小；master 暫時沒資料可插 **BUSY**。因為是**位址 / 資料兩級管線**，第 N 拍的資料相位和第 N+1 拍的位址相位重疊；INCR burst 不能跨 **1KB 邊界**。**握手**：AHB 用 **HREADY**（slave 拉低就延長資料相位，整條管線停住）和 **HRESP**（OKAY / ERROR，ERROR 是兩拍回應）；APB 用 **PSEL → PENABLE → PREADY**：SETUP 相 PSEL=1、PENABLE=0，ACCESS 相 PENABLE=1，**PSEL & PENABLE & PREADY 同時為 1 的那個沿完成傳輸**，PREADY=0 可插等待，PSLVERR 回錯誤。
+
+| 協定 | 管線 | burst | 等待 | 錯誤 |
+| APB | 無（每筆至少 2 拍） | 無 | PREADY | PSLVERR |
+| AHB | 位址 / 資料兩級 | 有（HBURST） | HREADY | HRESP |
+| AXI | 5 個獨立通道 | 有（AxLEN、最多 256 拍） | 各通道 VALID/READY | xRESP |
+
+> 詳細內容見 APB、AHB、AXI 分類；這題是面試時 1 分鐘內要講完的版本。
+`);
+
+Q('axi', 2, 2, 'AXI 的讀寫通道之間有順序保證嗎？先寫後讀同一個位址會讀到舊值嗎？', String.raw`
+= **沒有保證**。AXI 的讀通道和寫通道完全獨立，**同 ID 的讀之間、同 ID 的寫之間各自保序，但讀和寫之間沒有順序關係**。所以 master 若先發一筆寫、緊接著讀同一個位址，**讀可能比寫先到 slave，讀回舊值**。要保證讀到新值，master 必須**等寫回應（B 通道）回來之後再發讀**。
+
+相關規則：
+- 同 ID 的回應必須保序；不同 ID 可以亂序。
+- AXI4 的讀資料可以在不同 ID 之間 interleave，**寫資料 W 不能 interleave**，必須依 AW 順序。
+- 軟體層面對應的是 memory barrier（例如 Arm 的 DMB / DSB），硬體層面由 interconnect 和 master 的追蹤邏輯保證。
+
+> 這題常考 DV：驗證環境的 scoreboard 若假設「寫完就能讀到」，在 AXI 系統上會誤報。
+`);
+
+// ---------------- 系統 / 架構 ----------------
+Q('rtl', 2, 1, 'DMA（Direct Memory Access）的運作原理是什麼？', String.raw`
+= DMA 是一個**能自己當 bus master 搬資料的硬體**：CPU 只要設定好**來源位址、目的位址、長度、傳輸模式**（或建立一串 descriptor），DMA 就會自行發出讀寫交易把資料從來源搬到目的地，**完成後發中斷通知 CPU**。CPU 在搬運期間可以做別的事，不必逐筆 load/store。
+
+運作流程：
+1. CPU 設定 DMA channel 暫存器（或 descriptor 鏈結串列）。
+2. DMA 向匯流排仲裁取得使用權，依 burst 大小發出讀交易，資料暫存在內部 FIFO。
+3. 再發出寫交易寫到目的地。
+4. 長度用完或遇到錯誤時發出中斷、更新狀態暫存器。
+
+常見模式：
+- **Memory-to-memory**、**memory-to-peripheral**（例如送資料給 UART、crypto engine）、**peripheral-to-memory**（ADC 取樣）。
+- **Scatter-gather**：用 descriptor 處理不連續的記憶體區塊。
+- **Handshake**：週邊用 request 訊號告訴 DMA 何時有空間 / 有資料。
+
+設計要點：4KB 邊界切 burst、outstanding 與 FIFO 深度、cache 一致性（搬運前後 flush / invalidate）、安全屬性（AxPROT，避免 NS DMA 存取 Secure 記憶體）。
+`);
+
+Q('rtl', 2, 1, 'Cache 如何加速 CPU？', String.raw`
+= CPU 比主記憶體（DRAM）快很多，每次存取 DRAM 要幾十到上百個週期。Cache 是**靠近 CPU 的小而快的 SRAM**，利用程式的**時間區域性（剛用過的資料很快會再用）**與**空間區域性（附近的資料很快會被用到）**，把常用的資料暫存起來；命中（hit）時只要幾個週期，大幅降低平均存取時間。
+
+關鍵概念：
+- **平均存取時間 AMAT = hit time + miss rate × miss penalty**。
+- **多層 cache**：L1（最小最快，分 I-cache / D-cache）、L2、L3（共享）。
+- **Cache line**：一次搬一整塊（例如 64 bytes），利用空間區域性；AXI 的 WRAP burst 就是為 cache line fill 設計。
+- **映射方式**：direct-mapped、set-associative、fully-associative；替換策略 LRU 等。
+- **寫入策略**：write-through / write-back，write-allocate。
+- **一致性**：多核或 DMA 存取時要維持 coherence（snooping、ACE / CHI 協定）。
+
+> 安全延伸：cache 的命中與否會造成時間差，是 cache timing side channel（例如 Spectre 類攻擊）的根源。
+`);
+
+Q('flow', 2, 1, 'FPGA 和 ASIC 有什麼差別？各自的優缺點？', String.raw`
+= **FPGA**：可重新程式化的晶片，由 LUT、FF、block RAM、DSP、可程式繞線組成；**開發快、可修改、沒有光罩費用**，但**單位成本高、功耗高、速度較慢**。**ASIC**：為特定功能客製化的晶片；**效能最高、功耗最低、量大時單價最低**，但**開發週期長、NRE（光罩、設計）成本極高、做完不能改**。
+
+| 項目 | FPGA | ASIC |
+| NRE 成本 | 低 | 極高（先進製程光罩數千萬美元等級） |
+| 單價（大量） | 高 | 低 |
+| 效能 / 功耗 | 較差 | 最佳 |
+| 上市時間 | 快 | 慢 |
+| 修改 | 可重燒 | 需改版（ECO / 重新流片） |
+| 用途 | 原型驗證、小量產品、需要現場更新的系統 | 大量消費性產品、高效能晶片 |
+
+延伸追問：
+- FPGA 的時序約束：一樣用 SDC 類語法（Vivado 是 XDC），要注意時脈資源（BUFG）、IO 約束、跨時脈。
+- FPGA 原型驗證的限制：時脈頻率較低、記憶體與類比 IP 要用替代模型、gated clock 要轉換成 clock enable。
+`);
+
+Q('flow', 2, 2, 'GAA 和 FinFET 有什麼差異？對數位設計有什麼影響？', String.raw`
+= **FinFET**：通道做成立起來的**鰭（fin）**，閘極包住鰭的**三面**，比平面電晶體更能控制通道、降低漏電；電晶體寬度只能用**整數個 fin** 調整（寬度量化）。**GAA（Gate-All-Around，奈米片 nanosheet）**：通道是**水平堆疊的奈米片**，閘極**四面完全包覆**，閘極控制力更好、漏電更低、可以在更低電壓操作；奈米片**寬度可以調整**，驅動力的選擇比 fin 更有彈性。GAA 是 3nm / 2nm 世代的主流結構（各家名稱如 nanosheet、MBCFET、RibbonFET）。
+
+對設計的影響：
+- **更低的工作電壓與漏電** → 低功耗設計空間更大，但低電壓下**溫度反轉、變異（variation）**更明顯，sign-off corner 更多。
+- **Cell library 與寄生參數改變**：cell 高度更小、繞線更密，**繞線電阻與 IR drop** 更嚴重；部分製程搭配 **背面供電（backside power delivery）** 改善供電。
+- **POCV / LVF** 等統計時序分析成為必要。
+
+> 面試回答抓三點：閘極包覆面數（3 vs 4）、寬度可調、低電壓與漏電優勢，再補一句對時序 / 功耗簽核的影響。
+`);
+
+Q('flow', 2, 1, '請說明完整的 IC design flow，以及每個階段用的工具。', String.raw`
+= **規格與架構 → RTL 設計 → 功能驗證 → 合成 → DFT 插入 → 形式驗證（LEC）→ 實體設計（floorplan、placement、CTS、route）→ 寄生萃取 → 時序 / 功耗 / IR / EM sign-off → 實體驗證（DRC / LVS）→ tape-out → 晶圓製造 → 測試（CP / FT）→ 矽後驗證與量產**。
+
+| 階段 | 主要工具（Synopsys / Cadence / Siemens） |
+| RTL lint / CDC | Spyglass、VC SpyGlass、Questa CDC、Conformal |
+| 模擬 / 驗證 | VCS、Xcelium、Questa；Verdi 看波形；formal：JasperGold、VC Formal |
+| 合成 | Design Compiler / Fusion Compiler、Genus |
+| DFT / ATPG | DFTMAX / TestMAX、Tessent、Modus |
+| 等價檢查 | Formality、Conformal LEC |
+| APR | ICC2 / Fusion Compiler、Innovus |
+| 萃取 | StarRC、Quantus |
+| STA / 功耗 | PrimeTime / PrimePower、Tempus / Voltus |
+| IR / EM | RedHawk、Voltus |
+| DRC / LVS | Calibre、ICV、Pegasus |
+
+> 被問「用過哪些工具」時，誠實說出自己實際操作過的工具與做過的事（例如「用 DC 寫過合成 script、看過 timing report、修過 setup」），比列一長串更有說服力。
+`);
+
+})();
+// ================= 數位 IC 面試題庫：後段 APR・Power・IR/EM・Signoff・物理驗證・CTS =================
+(() => {
+const A = window.IV_Q = window.IV_Q || [];
+const Q = (c, f, l, t, h, k, kt) => A.push({ c, f, l, t, h, k, kt });
+
+// ---------------- 設計導入 ----------------
+Q('pr', 3, 1, 'APR 導入設計（import design）需要哪些檔案？完成後要做哪些檢查？', String.raw`
+= 需要：**gate-level netlist**、**tech LEF（或 tech file）**、**標準元件 / macro / IO 的 LEF**、**timing library（.lib / .db，各 corner）**、**RC 萃取模型（QRC tech、captable、TLU+）**、**SDC（各 mode）**、**MMMC 設定（view 定義）**、**UPF / CPF（多電源域）**、**floorplan / IO 排列檔或 DEF**，以及 **dont_use 清單與設計規範**。
+
+導入後的檢查：
+1. **check_design**：未連接的 pin、multi-driven net、assign、未定義的 cell、floating input。
+2. **library 一致性**：每個 netlist 中的 cell 在 LEF 與 lib 都找得到；LEF 的 pin 和 lib 的 pin 一致。
+3. **check_timing / report_clocks**：時脈定義正確、沒有 unconstrained endpoint。
+4. **零線負載時序（zero wire load）**：先看邏輯本身是否已經違規，若是就回頭改 RTL / 合成。
+5. **電源意圖**：UPF 載入成功、power domain 與 netlist 對應。
+6. **dont_use / dont_touch** 是否套用正確（例如 delay cell、弱驅動 cell 不給工具亂用）。
+`);
+
+Q('pr', 2, 2, 'Tech LEF 和標準元件 LEF 各是什麼？為什麼 APR 不直接用標準元件的 GDS？', String.raw`
+= **Tech LEF**：描述製程的**金屬層與 via 定義**（層名、方向、pitch、寬度、間距、電阻電容參數、via 規則）、**site** 定義、繞線規則。**Cell LEF**：每個標準元件 / macro 的**抽象圖（abstract）**：大小、pin 的位置與所在層、**obstruction（OBS，禁止繞線區）**、對稱性與 site。APR 只需要知道「元件多大、pin 在哪、哪裡不能走線」，**不需要電晶體層級的完整圖形**。
+
+為什麼不用 GDS？
+- GDS 包含所有製程層（擴散、多晶矽、井…），資料量極大，APR 用不到。
+- APR 只處理擺放與金屬繞線，抽象化後速度快、記憶體小。
+- 最後 **stream out** 時再把標準元件與 IP 的 GDS **merge** 進來，用 Calibre 做完整的 DRC / LVS。
+`);
+
+Q('pr', 2, 2, '什麼是 site？什麼是 track？', String.raw`
+= **Site**：標準元件擺放的**最小單位格子**（寬度通常等於一個或兩個 poly pitch、高度等於 cell row 高度）；所有標準元件的寬度都是 site 的整數倍，placement 必須對齊 site。**Track**：每一層金屬上**可以走線的格線**，間距等於該層的 routing pitch；繞線器沿著 track 走線，pin 也要盡量落在 track 上才好接。
+
+延伸：
+- **Row**：一排 site 組成 cell row，相鄰 row 通常上下翻轉（flip）以共用電源軌（VDD / VSS rail）。
+- 先進製程有多種 cell 高度（例如 multi-height、不同 track 數的 library：7.5T、6T），track 數越少 cell 越小，但繞線資源也越少。
+`);
+
+Q('pr', 2, 1, '請解釋 hierarchy、module、instance、block、pad 這幾個名詞。', String.raw`
+= **Module**：RTL / netlist 中的**設計定義**（像類別）。**Instance**：module 被**實例化**後的實體（像物件），同一個 module 可以有多個 instance，名稱如 «u_core/u_alu»。**Hierarchy**：instance 一層包一層形成的**階層樹**；APR 時可以保留或打平（flatten）。**Block**：實體設計中**獨立做 APR 的區塊**（例如一個 CPU core、一個 crypto 子系統），做完後在頂層當成 hard macro 使用（hierarchical flow）。**Pad**：晶片邊緣的 **IO cell**（訊號、電源、地、corner、filler），負責 ESD 保護、電位轉換與驅動晶片外部。
+
+延伸：
+- 階層式設計（hierarchical PR）：各 block 平行做，頂層只處理 block 之間的連線與 floorplan，適合大晶片。
+- Block 的 pin 位置、形狀、出 pin 層要和頂層協調（pin assignment）。
+`);
+
+Q('pr', 2, 2, 'APR 工具是怎麼計算 cell delay 和 net delay 的？', String.raw`
+= **Cell delay**：查 library 的**延遲表（NLDM）**或**電流源模型（CCS / ECSM）**，輸入是**輸入轉換時間（input transition）**與**輸出負載電容（output load）**，用二維查表內插得到延遲與輸出 transition。**Net delay**：依繞線的 **RC 寄生參數**計算，常用 **Elmore delay** 或更準確的 **AWE / Arnoldi** 模型；**繞線前**用估計（虛擬繞線 trial route / global route 的長度乘上每單位 RC），**繞線後**用萃取出來的真實 RC（signoff 再用 StarRC / Quantus 萃取的 SPEF）。
+
+注意：
+- 先進製程的 wire resistance 很大，net delay 佔比提高，RC 模型的準確度很重要。
+- CCS 模型能更準確地處理大負載與長線（輸出波形非線性）。
+- PR 內建延遲計算與 signoff 工具的差異就是 **PR–PT correlation** 問題的來源。
+`);
+
+Q('pr', 3, 2, '什麼是 MMMC？由哪些部分組成？', String.raw`
+= **MMMC（Multi-Mode Multi-Corner）**讓 APR 與 STA **同時在多個工作模式與多個製程角落下分析與最佳化**。在 Innovus 的設定檔中通常由下列物件組成：**library set**（某個 PVT 的 .lib 集合）、**RC corner**（QRC tech / captable + 溫度，例如 Cworst、RCworst、Cbest、RCbest、typical）、**delay corner**（library set + RC corner 的組合）、**constraint mode**（某個工作模式的 SDC，例如 func、scan shift、scan capture）、**analysis view**（delay corner + constraint mode），最後指定哪些 view 是 **setup view**、哪些是 **hold view**。
+
+範例：
+| analysis view | delay corner | mode | 用途 |
+| func_ss_cworst | SS 0.72V -40C + Cworst | func | setup |
+| func_ss_rcworst | SS 0.72V 125C + RCworst | func | setup |
+| func_ff_cbest | FF 0.88V -40C + Cbest | func | hold |
+| scan_ff_cbest | FF 0.88V + Cbest | scan shift | hold |
+
+> view 太多會拖慢執行時間，常見做法是 placement 階段用少數主要 view，CTS / route 後再加上所有 sign-off view。
+`);
+
+Q('pr', 2, 2, 'Sign-off 頻率 1 GHz 是在哪些 corner 簽核？為什麼選這些 corner？', String.raw`
+= Setup 在**慢 corner**簽核：**SS（或 SSG）製程 + 低電壓（例如額定 −10%）+ 高溫（125°C）與低溫（−40°C，溫度反轉）**，搭配 **Cworst / RCworst** 萃取角落；Hold 在**快 corner**簽核：**FF（或 FFG）+ 高電壓 + 低溫（與高溫）**，搭配 **Cbest / RCbest**，而且**hold 也要在慢 corner 檢查**（時脈樹延遲大時 skew 也大）。另外每個 mode（func、scan shift、scan capture）都要檢查。
+
+回答時要講出的觀念：
+- **為什麼 setup 看慢、hold 看快**：setup 怕資料太慢，hold 怕資料太快。
+- **溫度反轉**：先進製程低電壓下低溫更慢，所以 setup 必須同時看 −40°C 與 125°C。
+- **RC corner**：Cworst（電容最大）對短線 / 耦合主導的路徑最差，RCworst（電阻電容乘積最大）對長線最差。
+- **Typical corner** 用於功耗估計，不用於時序簽核。
+
+> 「你的專案」類問題：要能說出你實際用的 corner 名稱、電壓、溫度和 RC corner，以及選擇理由（foundry sign-off guideline + 產品規格）。
+`);
+
+Q('pr', 1, 3, '溫度反轉效應對 APR 與 timing sign-off 有什麼影響？', String.raw`
+= 先進製程在低供電電壓下，**溫度降低使臨界電壓（Vt）上升的效應，超過遷移率提升的效應**，所以**低溫反而比高溫慢**。影響：**setup 的最差 corner 可能是低溫**，sign-off 必須同時檢查 −40°C 與 125°C 的慢 corner；**hold 的最差情況也可能出現在高溫快 corner**；corner 數量變多，MMMC view 增加，執行時間變長。
+
+APR 如何因應：
+- 在 MMMC 中同時加入高溫與低溫的 setup view，讓最佳化同時滿足。
+- 不同 Vt 的 cell 反轉程度不同（HVT 更明顯），Vt swap 時要在兩個溫度都檢查。
+- 漏電 / 功耗仍以高溫為最差。
+`);
+
+// ---------------- Floorplan / Power plan / Physical cells ----------------
+Q('pr', 3, 1, '常見的 physical-only cell 有哪些？各自的作用是什麼？', String.raw`
+= Physical-only cell 不出現在邏輯功能（netlist 的功能）中，只為了製造與可靠度而加入：
+
+| Cell | 作用 |
+| **Well tap（tap cell）** | 把 N-well 接 VDD、P-substrate 接 VSS，防止 **latch-up** |
+| **Endcap / boundary cell** | 放在 row 的兩端與 macro 周圍，讓井與擴散層在邊界有完整的結構，避免製程效應（WPE、LOD）與 DRC |
+| **Decap cell** | 電源與地之間的電容，提供瞬間電流、抑制動態 IR drop |
+| **Filler cell** | 填滿 row 中的空隙，讓井、擴散、電源軌連續，滿足 DRC 與密度 |
+| **Tie-high / tie-low** | 提供常數 1 / 0，避免閘極直接接電源（ESD 與 gate oxide 保護） |
+| **Antenna diode** | 釋放製程中累積在長金屬上的電荷，修 antenna violation |
+| **Spare cell** | 預先散布的閒置邏輯閘，供 metal-only ECO 使用 |
+| **IO filler / corner cell** | 填滿 IO ring，讓 IO 的電源環連續 |
+
+> Tie cell 雖然出現在 netlist 中，但面試常把它和 physical cell 一起問。
+`);
+
+Q('pr', 2, 2, 'Decap cell 的作用是什麼？是不是放越多越好？', String.raw`
+= Decap 是放在 VDD 與 VSS 之間的**電容**，當大量 cell 同時切換、瞬間需要大電流時，由附近的 decap **就近供應電荷**，降低**動態 IR drop** 與電源雜訊；也能平滑電源網路的高頻雜訊。**不是越多越好**：decap 本身是 MOS 電容，**有閘極漏電（增加 leakage）**、**佔面積**（擠壓擺放與繞線資源），過多的電容與封裝電感也可能造成**電源網路共振**。
+
+正確用法：
+- 先做動態 IR 分析，在 **hot spot（高切換區域，例如時脈樹附近、大型 datapath）**附近補 decap。
+- 用 filler 位置放 decap filler（decap + filler 二合一），不額外增加面積。
+- 選低漏電的 decap 型號；低功耗設計的關電域中 decap 的漏電也要考慮。
+`);
+
+Q('pr', 2, 2, 'Tap cell 的間距怎麼決定？怎麼檢查 tap cell 擺放是否足夠？', String.raw`
+= Tap cell 間距由 **foundry 的 latch-up 規則**決定：規則會規定**井（well）或基底中任一點到最近 tap 的最大距離**。APR 通常用**棋盤式（checkerboard）交錯擺放**，相鄰 row 錯開，所以實際設定的間距大約是規則距離的兩倍（依規則定義是「到最近 tap 的距離」還是「兩個 tap 之間的距離」而定，要看 design rule manual）。
+
+檢查方法：
+- APR 工具內建檢查（例如 Innovus 的 «verifyWellTap»、ICC2 的 well tap 檢查）確認每個位置都在規定距離內。
+- macro 周圍、row 斷開處、power domain 邊界、不同電壓的 well 要特別檢查。
+- 最終以 **Calibre DRC 的 latch-up 規則**簽核。
+- 放置 tap 後要做 legalize 與 DRC，確認沒有和其他 cell 重疊或造成間距違規。
+`);
+
+Q('pr', 1, 3, 'IO port 處出現 min area DRC，怎麼避免與修復？', String.raw`
+= Min area 規則要求**每一塊獨立的金屬圖形面積不能小於某個值**。IO pin（block 的 port）常被做成很小的矩形、又只有一小段連線，就容易違規。**預防**：pin 規劃時就設定**足夠的 pin 寬度與長度**（符合該層的 min area 與 min width），選擇合適的出 pin 層、讓 pin 對齊 track；**修復**：把 pin 形狀**加長 / 加寬**、在 pin 上**補一塊金屬（patch）**、改到最小面積要求較小的金屬層，或讓繞線從 pin 延伸足夠長度。
+
+注意：
+- 修改 block pin 形狀要同步更新頂層使用的 LEF / abstract，避免頂層與 block 不一致。
+- 修完重新跑 DRC 確認沒有引入 spacing 違規。
+`);
+
+Q('pr', 3, 2, '什麼是 power switch cell？為什麼要加？common N-well 與 two N-well 兩種有什麼差別？', String.raw`
+= Power switch 是**串在電源路徑上的大電晶體**（header 是接 VDD 的 PMOS，footer 是接 VSS 的 NMOS），用來在區塊閒置時**切斷電源**，把該區塊的**漏電幾乎降為零**。**好處**：大幅降低待機漏電。**代價**：**面積**、**switch 本身的電阻造成 IR drop**、**喚醒時間與 inrush current（開電瞬間大電流）**、需要 isolation / retention / always-on 控制，驗證與實作都更複雜。
+
+開電控制：
+- 常把 switch 串成 **daisy chain**，控制訊號一顆一顆傳，分批打開；也常分成 **trickle（小，先開）** 與 **hammer（大，後開）** 兩種，先小電流充電再全開，避免 inrush current 拉垮其他電源域。
+- 最後一顆回傳 **ack** 給 PMU，代表電源已穩定。
+
+Common N-well 與 two N-well（依 library 文件為準）：
+- **Common N-well**：switch 輸入端（常開 VDD）與輸出端（switched VDD）的 PMOS 共用同一個 N-well，N-well 接到**常開電源**；擺放較簡單、面積較小，但同一列旁邊的標準元件 N-well 偏壓也來自常開電源，要符合 library 的井連接規則。
+- **Two N-well**：輸入與輸出側各有獨立的 N-well，**switched domain 的井可以跟著關電**；適用於 domain 內元件的 N-well 接 switched VDD 的情況，擺放時要注意兩種井之間的**間距規則**與不能共用 row 的限制。
+
+> 回答「你的專案怎麼供電」：說明常開 VDD 從頂層 stripe 經 switch 進入 domain 內的 VDD_SW stripe，switch 以陣列或 column 方式均勻擺放，數量由 IR drop 與喚醒時間決定。
+`);
+
+Q('pr', 2, 2, 'Metal stack 怎麼選？Power plan 怎麼規劃？', String.raw`
+= **Metal stack**（例如 1P9M、1P11M）決定有幾層金屬、各層厚度與 pitch：**下層薄而密**（給標準元件 local 繞線），**中層**給一般訊號，**上層厚而寬**（電阻小）給**電源網路、時脈與長距離訊號**。選擇依據：設計的繞線需求（cell 密度、macro 數量）、電源需求、成本（層數越多越貴）、IP（SRAM、IO）支援的 stack。
+
+**Power plan** 常見結構：
+1. **Power ring**：core 周圍（以及 macro 周圍）的電源環。
+2. **Stripes（mesh）**：上層厚金屬水平與垂直交錯的網格，寬度與間距由 **IR drop 與 EM 預算**決定。
+3. **Follow pins / rails**：M1（或 M0）上沿 cell row 的 VDD / VSS 軌。
+4. **Via stack**：從上層 stripe 一路打 via 到 rail，via 數量要足夠。
+5. **Macro 供電**：SRAM 的 pin 接到網格、周圍加 ring 或 strap。
+6. **多電源域**：每個 domain 各自的電源網格、power switch 擺放、always-on 電源的繞線。
+
+> 規劃完先做**早期 IR 分析（early rail analysis）**，再決定 stripe 的寬度 / pitch 是否足夠，避免後期大改。
+`);
+
+Q('pr', 2, 2, 'Guide、region、fence 是什麼？各用在什麼情況？', String.raw`
+= 三者都是**限制 placement 範圍**的方式，嚴格程度不同：**Guide（soft guide）**：建議某群 cell 放在某區域附近，**工具可以違反**，用於引導相關邏輯靠近；**Region**：指定的 cell **必須放在區域內**，但**區域內也可以放其他 cell**；**Fence**：指定的 cell 必須放在區域內，而且**其他 cell 不能放進來**（最嚴格）。
+
+應用場景：
+| 類型 | 例子 |
+| Guide | 讓某個 datapath 或與某 macro 相關的邏輯靠近 macro，改善時序 |
+| Region | 把高速介面邏輯限制在 IO 附近，但允許其他邏輯填空 |
+| Fence | Power domain（關電區域）、需要隔離的安全電路、多電壓區域 |
+
+> 過度使用 region / fence 會造成局部密度過高與繞線擁擠，要搭配 utilization 檢查。
+`);
+
+Q('pr', 2, 2, 'Utilization（利用率）做到多高合理？太高或太低有什麼影響？局部 density 太高有什麼風險？', String.raw`
+= Utilization = **標準元件面積 ÷ 可擺放面積**。常見起始值約 **60%～75%**（依製程、繞線層數、macro 數量而定），最後完成後通常 70%～85%。**太高**：繞線擁擠（congestion）、DRC 難收斂、沒有空間給時序最佳化與 ECO buffer、局部 IR drop 與溫度高。**太低**：晶片面積浪費、線變長導致時序與功耗變差。
+
+局部 density 太高的風險：
+- **擁擠 → 繞不通或繞遠** → 時序變差、DRC 違規。
+- **動態 IR drop hot spot**、局部發熱。
+- **Crosstalk** 增加。
+
+規避方法：
+- **Placement blockage**（hard / soft / partial）限制某區域的密度（例如 partial 50%）。
+- **Cell padding**（在高 pin 密度的 cell 周圍留空間）。
+- 調整 floorplan（macro 位置、通道寬度）、使用 congestion-driven placement。
+`);
+
+Q('pr', 1, 2, '什麼是 tie cell？為什麼不能直接把閘極接到 VDD / VSS？', String.raw`
+= Tie-high / tie-low cell 提供**常數 1 或 0** 給需要固定值的輸入。**不能直接接電源**的原因：**ESD 與電源突波**會直接打到閘極氧化層造成損壞；tie cell 內部用一個電晶體隔開，讓閘極透過電晶體的通道接到電源，提供**保護與阻抗**。另外直接接電源在 LVS / ERC 也常被視為違規。
+
+實務：
+- 合成後 netlist 中的 1'b0 / 1'b1 在 APR 時由工具插入 tie cell（設定最大 fanout 與距離）。
+- 一個 tie cell 驅動的 pin 數與距離要限制，避免長線。
+`);
+
+// ---------------- Placement ----------------
+Q('pr', 2, 2, 'refinePlace / legalize 的作用是什麼？和 ecoPlace 有什麼差別？checkPlace 會檢查什麼？', String.raw`
+= **refinePlace / legalize_placement**：把 cell **移到合法位置**——對齊 site 與 row、不重疊、方向正確、符合 placement blockage 與 region 規則，並在移動量最小的前提下做局部最佳化。**ecoPlace**：只擺放 **ECO 新增或尚未擺放的 cell**，盡量不動已擺好的 cell（用在 ECO 之後）。**checkPlace / check_legality**：檢查所有 cell 是否合法擺放。
+
+checkPlace 常見違規：
+| 違規 | 說明 |
+| Overlap | cell 互相重疊 |
+| Off-site / off-row | 沒有對齊 site 或 row |
+| Unplaced | 有 cell 沒有被擺放 |
+| Orientation | 方向錯誤（row 翻轉不符） |
+| Placement blockage / fence 違規 | cell 放在禁止區域或不屬於該 fence |
+| Spacing / edge rule | 先進製程 cell 之間的 edge spacing 規則（例如特定 cell 不能相鄰） |
+`);
+
+Q('pr', 2, 2, '什麼是 scan chain reorder？為什麼要做？利弊是什麼？', String.raw`
+= 合成時插入的 scan chain 順序是依邏輯而定，**不考慮實體位置**，相鄰的 scan FF 可能放在晶片兩端，scan 連線又長又亂。**Scan reorder** 在 placement 之後依**實際位置**重新排列 chain 內 FF 的連接順序（同一條 chain、同一時脈域內），讓 scan 連線變短。
+
+好處：
+- 大幅減少 scan 繞線長度與擁擠度。
+- 降低功耗與面積（buffer 減少）。
+
+代價 / 注意：
+- 必須輸出新的 **scandef**，並更新 ATPG 所需的 scan chain 資訊，否則 ATPG 向量與實際 chain 不符。
+- 只能在允許的範圍內重排（同一時脈 / 同一 edge / 同一 power domain），跨時脈域需要 lockup latch。
+- Scan 路徑變短，**hold 違規可能變多**（FF 直接相連），需要修 hold。
+`);
+
+Q('pr', 2, 2, '為什麼 ICG 的 enable 腳位容易有 setup violation？', String.raw`
+= ICG 通常擺在 **clock tree 的上游**（靠近時脈源），所以 ICG 的**時脈到達時間比下游 FF 早**；而 enable 訊號來自一般暫存器，launch 時脈經過完整的 clock tree 才到。對 enable 路徑來說，**capture 時脈（ICG 的 clock pin）早到、launch 時脈晚到**，等於**負的 skew**，setup 可用時間變少。另外 enable 的邏輯常常很深（很多條件組合），而且一個 ICG 的 enable 可能**扇出到很多 FF 的條件**。
+
+改善方法：
+- **把 ICG 往下游放**（靠近它驅動的 FF，clone ICG），減少 skew 差。
+- **Early clock flow / CCOpt**：CTS 時把 ICG 的時脈延後（useful skew）。
+- RTL 層面：**enable 邏輯提早一拍計算**（pipeline the enable）、簡化 enable 邏輯。
+- 合成時設定 clock gating 的 setup margin，讓工具在合成階段就預留時間。
+`);
+
+Q('pr', 1, 3, '什麼是 early clock flow（trial clock tree）？', String.raw`
+= 傳統流程在 placement 階段把時脈視為**理想時脈**，等到 CTS 才知道真實的 skew 與 latency，常常 CTS 後時序大幅變差（尤其 ICG enable、跨大面積的路徑）。**Early clock flow** 在 **placement 階段就建立一個快速的試驗時脈樹**，用接近真實的時脈延遲來做 placement 最佳化，讓 placement 與 clock 同時考慮（concurrent clock and data），減少 CTS 前後的時序落差。
+
+好處：
+- CTS 前就能看到時脈相關的時序問題（ICG enable、時脈不平衡）。
+- 可以搭配 useful skew 在早期就調整。
+
+代價：
+- placement 執行時間增加；試驗時脈樹和最終時脈樹仍有差異，要在 CTS 後確認。
+`);
+
+Q('pr', 2, 2, '什麼是 useful skew？預設開啟 useful skew 有什麼風險？', String.raw`
+= Useful skew 是**刻意調整個別 FF 的時脈延遲**，把有餘裕路徑的時間借給時序緊的路徑：延後 capture FF 的時脈，讓前一級多出 setup 時間。好處是**不加邏輯就能改善 setup**、減少為了時序而插入的 buffer 與 upsizing。
+
+風險：
+- **下一級變緊**：被延後的 FF 作為 launch 時，下一級的時間變少。
+- **Hold 變差**：時脈延後會讓 hold 更難滿足，需要更多 hold buffer。
+- **Clock tree 變複雜**：功耗與面積增加、時脈網路的 OCV 悲觀量變大。
+- **跨 corner 不一致**：在某個 corner 借時間，可能在另一個 corner 不成立（MCMM 下要全部檢查）。
+- **安全 / 同步器路徑**不希望被調整，要排除。
+`);
+
+Q('pr', 2, 2, '什麼是 group path？為什麼要用？', String.raw`
+= «group_path» 把時序路徑分成不同的**群組**（例如 reg2reg、in2reg、reg2out、in2out，或依關鍵模組分組），最佳化工具**各群組分別計算 WNS / TNS 並分別最佳化**。如果不分組，某一類很難修的路徑（例如 IO 路徑、約束還不準的介面）會**佔掉工具的最佳化資源**，讓內部 reg2reg 路徑得不到改善。
+
+用法：
+- «group_path -name reg2reg -from [all_registers] -to [all_registers]»
+- «group_path -name in2reg -from [all_inputs] -to [all_registers]»
+- 可以設定 **weight**，讓工具優先處理重要群組。
+- 報告時用 «report_timing -group» 分別看各群組的狀況。
+`);
+
+Q('pr', 2, 2, '為什麼 APR 每個階段都要設定 clock uncertainty？它怎麼影響 setup 和 hold？', String.raw`
+= Uncertainty 用來涵蓋**尚未確定或無法精確建模的時脈誤差**：**jitter**、**CTS 前尚未知道的 skew**、以及**額外 margin**（給 PR 與 sign-off 工具之間的差異、OCV 估計不足等）。**Setup**：uncertainty 直接從可用時間扣除；**Hold**：uncertainty 加在 hold 要求上（同一個邊沿的 jitter 可以抵消，所以 hold 通常只放 skew 與 margin，數值比 setup 小）。
+
+各階段設定：
+| 階段 | setup uncertainty 包含 |
+| Placement（理想時脈） | jitter + 預估 skew + margin（較大） |
+| Post-CTS（propagated clock） | jitter + margin（skew 已是真實值，所以比 place 階段小） |
+| Post-route / sign-off | jitter + 規定的 sign-off margin |
+
+> 「PostCTS 的 uncertainty 和 place 階段有何不同？」→ 拿掉預估 skew 的部分；若沒有調整，CTS 後會雙重計算 skew，過度悲觀。
+`);
+
+// ---------------- CTS ----------------
+Q('pr', 3, 2, 'Clock tree synthesis（CTS）包含哪些步驟？CTS spec 要設定哪些內容？', String.raw`
+= CTS 的主要步驟：**(1) 讀入時脈定義與 CTS spec** → **(2) 分析時脈結構**（找出 root、sink、ICG、clock mux、generated clock、exclude pin）→ **(3) clustering**（依位置把 sink 分群）→ **(4) 插入 clock buffer / inverter 建樹** → **(5) balancing**（平衡各 sink 的 latency，達到 skew 目標）→ **(6) clock net 繞線**（使用 NDR）→ **(7) post-CTS 最佳化**（修 setup / hold、DRV）。
+
+CTS spec 常見內容：
+| 項目 | 說明 |
+| Target skew / latency | 目標 skew 與最大插入延遲 |
+| Max transition / capacitance / fanout | 時脈網路的 DRV 限制（通常比資料網路嚴格） |
+| Buffer / inverter cell list | 允許使用的 clock cell |
+| NDR | 時脈線的寬度、間距、shielding |
+| Skew group | 哪些 sink 要互相平衡 |
+| Exclude / ignore / stop pin | 哪些 pin 不平衡或停止往下長樹 |
+| Routing layer | 時脈使用的金屬層（trunk 用上層、leaf 用下層） |
+`);
+
+Q('pr', 2, 2, '長 clock tree 用 clock buffer 還是 clock inverter？為什麼不用一般的 buffer / inverter？', String.raw`
+= 主流是用 **clock inverter**（或成對使用）：inverter 只有一級，**延遲小、面積小**，而且上升 / 下降延遲比較對稱，成對使用時可以抵消 **duty cycle 失真**。**Clock cell 與一般 cell 的差別**：clock cell 經過特別設計與特性化，**上升與下降時間平衡**（避免 duty cycle 失真累積）、**驅動力強、輸入電容與延遲穩定**、對 PVT 變異較不敏感，library 也提供更完整的時脈相關特性；一般 buffer 的 rise / fall 不對稱，經過多級後 duty cycle 會明顯偏移，影響半週期路徑與 min pulse width。
+
+Clock gating cell 的選擇：
+- 選驅動力適中的 ICG，避免太弱造成 transition 違規或太強浪費功耗。
+- ICG 的位置影響 enable 的 setup（見 ICG 那題）與 clock tree 的平衡。
+`);
+
+Q('pr', 2, 2, '怎麼檢查 clock tree 是否做平（balance）？沒平怎麼修？CTS 跑不出來怎麼 debug？', String.raw`
+= **檢查**：看 CTS 報告中各 skew group 的 **latency（min / max）**、**skew** 是否達到目標，用 «report_clock_tree / report_ccopt_skew_groups»（依工具）查看，並高亮最長與最短的 clock path 看是否合理。標準是**達到 CTS spec 的 skew 目標，且 post-CTS 的 setup / hold 可以收斂**（skew 本身不是最終目的，時序才是）。
+
+沒平的常見原因與修法：
+| 原因 | 修法 |
+| 某些 sink 被 macro / blockage 擋住，繞很遠 | 調整 floorplan、開通道、移動 ICG |
+| 某個 sink 群特別遠（例如 IO 附近） | 設定獨立 skew group 或放寬該群目標 |
+| clock mux / 分頻器造成結構不對稱 | 檢查 generated clock、設定 through / stop pin |
+| 時脈 cell 驅動不足 | 放寬或調整 cell list、加大驅動 |
+| 錯誤的 exclude / ignore pin | 修正 CTS spec |
+
+CTS 跑不出來（常卡在 balance）：
+- 檢查 **CTS spec 是否不可能達成**（skew 目標太嚴、latency 上限太小）。
+- 檢查**時脈結構**：多個時脈在同一 sink 會合、clock loop、無法辨識的 clock gating、SDC 沒定義的時脈。
+- 看 log 中卡住的 skew group，針對它放寬目標或修正結構。
+`);
+
+Q('pr', 2, 2, '怎麼從 CTS 報告看 latency、skew 和 clock tree 級數？級數多代表什麼？什麼是 no_sdc_clock？', String.raw`
+= CTS 報告（或 «report_clock_tree / report_ccopt_clock_trees»）會列出每個時脈 / skew group 的 **最大與最小 latency、skew、sink 數量、buffer / inverter 數量、最大級數（depth）**。**級數多**代表：**latency 大、OCV 悲觀量大**（時脈路徑越長，derate 造成的不確定越大）、時脈功耗高、受雜訊影響多；通常表示時脈需要跨很長距離、或 fanout 結構不佳。
+
+no_sdc_clock：
+- 工具在時脈網路上發現**沒有對應 SDC 時脈定義**的分支（例如某個 generated clock 漏定義、或時脈經過工具看不懂的邏輯）。
+- 風險是那一段**沒被當成時脈處理，可能漏長樹或 latency 錯誤**。
+- 處理：補上 SDC 的 create_clock / create_generated_clock，或確認該分支確實不需要長樹；最後檢查所有 sink 都有被 CTS 覆蓋（report 中沒有 unbuffered / ideal 的 sink）。
+`);
+
+Q('pr', 2, 2, 'Clock tree 上的 trunk、leaf 是哪一段？為什麼 clock net 要設 NDR？', String.raw`
+= **Trunk（樹幹）**：從時脈源到各區域的**上層主幹**，線長、負載大；**Leaf（樹葉）**：最後一級 buffer 到 **FF 時脈腳位**的那一段。**NDR（Non-Default Rule）**：時脈線使用**加寬、加大間距、甚至 shielding** 的特殊繞線規則。原因：**降低電阻（線寬）**、**降低耦合電容與 crosstalk（間距 / shielding）**、**改善 EM**（時脈切換最頻繁）、讓 latency 更穩定。
+
+常見設定：
+- Trunk：2W2S（兩倍寬、兩倍間距）甚至 shielding，走上層金屬。
+- Leaf：預設寬度或 1W2S，避免繞線資源吃太多（leaf 數量龐大）。
+- 時脈網路的 max transition 通常比資料網路更嚴格。
+`);
+
+Q('pr', 2, 2, '什麼是 common clock path？common path 上的 crosstalk 對 setup / hold 有什麼影響？', String.raw`
+= **Launch clock path**：時脈源到 **launch FF** 時脈腳位的路徑；**capture clock path**：時脈源到 **capture FF** 的路徑。兩者**共用的那一段**是 **common clock path**，分岔之後是 **uncommon path**。CRPR 會移除 common path 上 OCV 造成的悲觀量（同一段線不可能同時又快又慢）。
+
+Common path 上的 crosstalk：
+- **Setup 檢查**是 launch 邊沿與**下一個** capture 邊沿，兩次經過 common path 的時間不同，crosstalk 可能讓兩次延遲不同，所以**不能完全移除**，一般 CRPR 對 SI delta 會保守處理。
+- **Hold 檢查**是**同一個**邊沿，common path 上的延遲（包含 crosstalk）對 launch 與 capture 完全相同，**可以抵消**。
+
+> 所以時脈網路要做 NDR / shielding，降低 common path 上的 crosstalk 對 setup 的影響。
+`);
+
+Q('pr', 2, 2, 'CTS 之後還要看 setup 嗎？PostCTS 有哪些最佳化方法？setup 變差 150 ps 怎麼分析？', String.raw`
+= **要看**。CTS 前用理想時脈，CTS 後時脈有真實的 **latency、skew、transition 與 OCV**，setup 一定會改變（通常變差），而且 hold 從這時候開始才真正需要修。
+
+PostCTS 最佳化手法：
+- Setup：cell upsizing、Vt swap、buffer 插入 / 移除、邏輯重組、移動 cell 縮短路徑、useful skew 調整時脈。
+- Hold：插入 delay buffer、downsizing、使用 HVT。
+- DRV：transition / cap / fanout 修正。
+
+setup 變差 150 ps 的分析思路：
+1. **看 skew**：是不是 capture 時脈比 launch 早（負 skew），例如 ICG enable 路徑、跨長距離的路徑。
+2. **看 uncertainty**：PostCTS 是否還保留了預估 skew 的 uncertainty（雙重計算）。
+3. **看 OCV**：時脈路徑變長後，derate 造成的悲觀量增加（latency 越大影響越大）。
+4. **看時脈 transition**：時脈 transition 變大會讓 FF 的 clk-to-q 與 setup 變大。
+5. **看 placement 擾動**：CTS 插入 buffer 後 legalize 讓資料路徑的 cell 被移動。
+6. 對症處理：調整 CTS 目標、ICG 位置、useful skew、uncertainty 設定，再做 postCTS 最佳化。
+`);
+
+Q('pr', 2, 1, 'PostCTS 完成後的 checklist 有哪些？', String.raw`
+= 1. **時脈品質**：各 skew group 的 latency、skew、級數、時脈 transition 是否符合 CTS spec；沒有漏長樹的 sink。2. **時序**：所有 setup / hold view 的 WNS、TNS、違規數；特別看 ICG enable、IO 路徑。3. **DRV**：max transition、max cap、max fanout（時脈與資料網路都要）。4. **擺放**：checkPlace 合法、利用率與局部密度、congestion map。5. **Clock net**：是否有 NDR、是否已繞線（或 pre-route）、時脈 cell 是否用了 dont_use 以外的型號。6. **功耗**：時脈樹功耗、buffer 數量是否異常。7. **Log 檢查**：error / warning（no_sdc_clock、無法平衡的 skew group、未擺放的 cell）。
+`);
+
+Q('pr', 2, 2, 'Setup violation 和 hold violation 各容易出現在哪些地方？', String.raw`
+= **Setup 容易出現**：**邏輯很深的路徑**（大比較器、乘法器、優先權鏈）、**長距離連線**（跨 macro、跨晶片的路徑、IO 路徑）、**高 fanout 網路**、**ICG enable 路徑**（負 skew）、**SRAM 讀出路徑**（macro 的 clk-to-q 大）、**擁擠區域繞遠的線**。**Hold 容易出現**：**FF 直接相連**（shift register、scan chain、同步器）、**時脈 skew 大的路徑**（capture 時脈比 launch 晚很多）、**跨時脈樹不同分支的路徑**、**macro 輸出直接進 FF**、**快 corner 下的短路徑**。
+
+> 回答時加上修法方向：setup 從邏輯與實體兩方面修；hold 主要插 delay cell，但要注意不要打壞 setup，並在所有 corner 檢查。
+`);
+
+Q('pr', 1, 2, '什麼是 min pulse width？什麼是 latch-up 和 antenna effect？', String.raw`
+= **Min pulse width**：FF、latch、SRAM 的時脈（或 reset）腳位要求**高準位與低準位都至少維持某個時間**，否則內部無法正確動作；時脈經過不對稱的 buffer 造成 duty cycle 失真、或時脈頻率很高時容易違規，STA 會檢查。**Latch-up**：CMOS 中寄生的 **PNPN（SCR）結構**被觸發後形成低阻抗路徑，電源到地大電流導通，可能燒毀晶片；預防靠 **well tap**（降低井與基底電阻）、guard ring、IO 的 ESD 設計。**Antenna effect**：製造時（電漿蝕刻）長金屬線會累積電荷，若只連到閘極（還沒連到可放電的擴散區），電荷可能**擊穿閘極氧化層**；修正靠**跳層繞線（jumper，換到上層）**、**插 antenna diode**、或縮短線長。
+`);
+
+// ---------------- Timing signoff / ECO ----------------
+Q('pr', 3, 2, 'PT timing ECO 是怎麼做回設計中的？需要多次迭代嗎？DMSA 修完還有 hold violation 怎麼手動修？', String.raw`
+= 流程：**PT（DMSA，多 scenario）分析 → «fix_eco_timing / fix_eco_drc» 產生修改 → «write_changes» 輸出 ECO 指令檔（APR 工具格式）→ 在 APR 中執行 ECO 指令並 «ecoPlace / ecoRoute» → 重新萃取 SPEF → 回到 PT 重新分析**。通常**需要迭代**：ECO 會移動 cell、改變繞線與耦合，可能產生新的違規，一般迭代 2～3 次收斂。
+
+手動修 hold：
+1. 從報告找出違規路徑，確認 setup 是否有餘裕（在所有 setup corner）。
+2. 在**靠近 capture FF 的 D 腳位**插入 delay buffer（或 downsize 前一級），避免影響其他共用路徑的 endpoint。
+3. 檢查插入位置有空間（physical-aware）、不造成 DRV。
+4. 把修改寫成 ECO script（例如 «insert_buffer» / «size_cell» 指令，或 PT 的 «write_changes» 格式），交給 APR 執行，再回 PT 確認。
+`, String.raw`
+# PrimeTime 手動 ECO 範例
+insert_buffer [get_pins u_core/u_reg_12/D] DLY2X1 -new_cell_names hold_eco_1
+size_cell     u_core/U1234 BUFX2
+write_changes -format icc2tcl -output eco_hold.tcl
+`, 'txt');
+
+Q('pr', 2, 3, 'PT 報 setup 有 100 ps 違規，但 APR 工具裡沒有違規，可能是什麼原因？怎麼改善？', String.raw`
+= 這是 **PR–PT correlation（相關性）**問題，常見原因：**(1) 寄生參數不同**：APR 用內建萃取（較快、較粗略），PT 用 StarRC / Quantus 的 sign-off 萃取；**(2) SI（crosstalk）**：APR 沒開 SI 或計算方式不同，PT 加上 crosstalk delta delay；**(3) OCV / derate 設定不同**（flat OCV vs AOCV / POCV、derate 值不同）；**(4) corner / library 版本不同**；**(5) SDC 或 uncertainty 不同**；**(6) CRPR、時脈 propagated 設定不同**；**(7) 延遲計算模型不同**（NLDM vs CCS）。
+
+改善方法：
+- **對齊設定**：同樣的 library、corner、SDC、derate、CRPR、SI 設定。
+- APR 使用 **sign-off 品質的萃取與 SI 分析**（或至少開啟 SI-aware 最佳化）。
+- 在 APR 階段**多留 margin**（加大 setup uncertainty）來吸收差異。
+- 定期做**相關性分析**：比較兩邊同一批路徑的 slack 差異，找出系統性偏差。
+- 最後以 PT 為準做 ECO 修正。
+`);
+
+Q('pr', 2, 2, 'Max transition / max cap 違規怎麼修？driver 已經是最大驅動還是違規怎麼辦？DRV 包含哪些？修正順序？', String.raw`
+= **DRV（Design Rule Violation）**包含 **max transition、max capacitance、max fanout**（有時加上 max length）。一般修法是 upsizing driver、插 buffer、縮短線長。**Driver 已經最大還違規**：代表**負載太重或線太長**，要**切分負載**：插 buffer 建成 buffer tree、**複製 driver（cloning）**分擔 fanout、**移動 cell 縮短線長**、改走**上層低電阻金屬**或用 NDR（加寬）、必要時回 RTL / 合成降低 fanout。
+
+修正順序（業界常見）：
+1. **DRV（transition / cap / fanout）**：先修，因為 transition 會影響延遲計算，不修好時序數字不可信。
+2. **Setup**。
+3. **Hold**（插 buffer 可能影響 setup，所以放在 setup 之後，並保留 setup margin）。
+4. **Leakage / power recovery**（把有餘裕的 cell 換成 HVT 或縮小），最後做，避免回收後又破壞時序。
+`);
+
+Q('pr', 2, 2, 'Crosstalk 和 noise 有什麼不同？noise violation 容易出現在哪些路徑？怎麼修？', String.raw`
+= **Crosstalk delay**：aggressor 切換時讓**正在切換的 victim** 變快或變慢，影響的是**時序**（setup / hold）。**Noise（glitch）**：aggressor 切換時在**靜止的 victim** 上耦合出**突波**，若突波超過接收端的雜訊容限，會讓 FF 或 latch **取到錯誤值**，影響的是**功能**。
+
+容易出現 noise violation 的地方：
+- **長的平行走線**、**弱驅動的 victim**（driver 小、線長）。
+- **靠近時脈或高頻切換網路**的訊號。
+- **高阻抗節點**、latch 的 enable、非同步 reset、時脈網路本身。
+
+修正方法：
+- 加大間距、**shielding**、換層減少平行長度。
+- **加強 victim 的驅動**（upsize）、插 buffer 切短線。
+- 降低 aggressor 的轉換速率（downsize aggressor）。
+`);
+
+Q('pr', 2, 2, '什麼是 pre-mask ECO 和 post-mask ECO？', String.raw`
+= **Pre-mask ECO**：光罩**尚未製作**前的修改，所有層都還能改，可以**新增任何 cell**、重新擺放與繞線（常稱 all-layer ECO）。**Post-mask ECO（metal-only ECO）**：base layer（電晶體相關的層）的光罩已經做好或晶片已經流片，只能**修改金屬層與 via**，用**預先擺好的 spare cell**（或可程式化的 ECO GA cell / filler）改接線來實現功能修改，大幅節省光罩費用與時間。
+
+重點：
+- 設計時要預留足夠且分散的 **spare cell**（各種常用閘與 FF）。
+- Metal ECO 要盡量只改少數金屬層，改的層越少越省成本。
+- 修改後一樣要做 LEC、STA、DRC / LVS 完整驗證。
+`);
+
+Q('pr', 1, 2, 'Timing sign-off 的 OCV derate 怎麼設定？', String.raw`
+= Derate 值通常來自 **foundry 的 sign-off guideline**，不是自行決定。常見方式：**flat OCV**（例如 data late 1.05～1.08、clock early 0.95）、**AOCV**（依路徑深度與距離查表）、**POCV / LVF**（library 內含每個 cell 的變異 σ，以統計方式計算，常用 3σ）。另外會加上 **電壓 / 溫度的局部變化 derate**、**線延遲 derate**，以及公司內部要求的額外 margin。
+
+設定重點：
+- setup 檢查：launch clock + data 用 late，capture clock 用 early；hold 相反。
+- 開啟 **CRPR** 移除 common path 的悲觀量。
+- 先進製程以 POCV + LVF 為主流，flat OCV 過於悲觀。
+`);
+
+// ---------------- IR drop / EM ----------------
+Q('pr', 3, 2, 'IR drop 分析（RedHawk / Voltus）需要哪些輸入？主要檢查哪些項目？', String.raw`
+= **輸入**：**LEF / DEF**（擺放與繞線）、**tech file 與金屬層 RC 資訊**、**library（.lib，含功耗資訊）**與 **cell 的電流 / 電容模型**（例如 RedHawk 的 APL）、**SPEF**（訊號網路寄生）、**STA timing window**（切換時間點）、**切換活動**（VCD / FSDB 或預設 toggle rate）、**電源 pad / bump 位置與封裝模型**、**電壓與頻率設定**、**macro 的電源模型**。
+
+主要檢查：
+| 類型 | 說明 |
+| **Static IR drop** | 平均電流下的壓降，檢查電源網路的整體強度 |
+| **Dynamic IR drop** | 實際切換時的瞬間壓降（vectorless 或 vector-based） |
+| **EM** | 電源網路與訊號線的電流密度 |
+| **Grid check / weakness** | 電源網路連接性：斷開、缺 via、浮接的圖形 |
+| **Min resistance path** | 從電源 pad 到每個 instance 的最小電阻路徑 |
+`);
+
+Q('pr', 2, 2, 'IR drop 的 sign-off 標準是多少？靜態與動態各要求多少？', String.raw`
+= 標準**依 foundry、公司與產品而定**，常見的經驗值：**Static IR drop 約 VDD 的 2%～5% 以內**（很多公司要求 3% 左右），**Dynamic IR drop 約 VDD 的 5%～10% 以內**（依頻率與時序餘裕而定）。更精確的做法是把 IR drop 納入時序：用 **IR-aware STA**（依每個 instance 的實際電壓計算延遲）確認時序仍然滿足。
+
+面試回答重點：
+- 說出「依公司 / foundry 規範」並給出常見數字範圍。
+- 說明 IR drop 會讓 cell 變慢，所以 sign-off 時的低電壓 corner 要涵蓋 IR drop 預算（例如 corner 用 0.9 VDD，其中一部分就是 IR 預算）。
+- 動態 IR 也要看**最差的時間窗**（例如時脈邊沿後大量切換）。
+`);
+
+Q('pr', 2, 2, 'IR drop 的 grid check 和 minimum resistance path tracing 在檢查什麼？IR drop checklist 有哪些？', String.raw`
+= **Grid check（weakness check）**：檢查電源網路的**完整性與連接性**——是否有**沒有連到電源的 instance**、**浮接的金屬圖形**、**缺少 via**、stripe 斷開、macro 電源 pin 沒接好。**Minimum resistance path tracing**：計算從電源 pad / bump 到每個 instance 電源腳位的**最小電阻路徑**，電阻特別大的 instance 代表**電源網路在該處很弱**（via 不足、stripe 太細或太遠、繞了很遠才接上），是靜態與動態 IR 的潛在熱點。
+
+IR drop checklist：
+1. 所有 instance 與 macro 都連接到正確的電源 / 地（含多電源域）。
+2. Grid check 無斷開、無缺 via。
+3. 最大電阻路徑在合理範圍內。
+4. Static IR 在規範內。
+5. Dynamic IR 在規範內（含各種工作情境、時脈邊沿）。
+6. EM（電源網路與訊號）通過。
+7. Power switch 開啟時的 IR 與 inrush 分析（若有 power gating）。
+8. IR-aware timing 確認。
+`);
+
+Q('pr', 3, 2, 'Static / dynamic IR drop 有哪些修法？發現 IR drop 問題時你怎麼 debug？', String.raw`
+= **Static IR 修法**：**加寬或加密 power stripe**、**增加 via 數量**、**增加電源 pad / bump**、改善電源從 pad 到 core 的路徑。**Dynamic IR 修法**：**在 hot spot 附近補 decap**、**分散高切換密度的 cell**（降低局部密度、cell padding）、**錯開同時切換**（clock gating 分群、時脈樹分段）、**加強局部電源網格**、改用驅動較小的 cell 降低峰值電流。
+
+Debug 思路：
+1. **先看 grid check 與 min resistance**：若是連接問題（缺 via、斷開），先修結構。
+2. **看 IR map 的分布**：問題是**全面性**（電源網路整體太弱 → 調整 power plan）還是**局部 hot spot**（某區域切換太密集或網格太弱）。
+3. **分析 hot spot 內的 instance**：是哪些 cell 造成大電流（時脈 buffer、大型 datapath、SRAM 周邊）。
+4. **看時間點**（dynamic）：壓降發生在哪個時間窗，是否和時脈邊沿或特定運作情境有關。
+5. **對症修正**：結構問題補網格與 via；切換密度問題補 decap、分散擺放。
+6. **重跑分析並確認時序**（IR-aware STA），避免修正後產生新的時序或 DRC 問題。
+`);
+
+Q('pr', 2, 2, 'EM（electromigration）是什麼？signal EM 和 PG EM 有什麼不同？違規怎麼修？', String.raw`
+= **EM**：導線中**電流密度過大**時，電子撞擊讓金屬原子逐漸遷移，長時間後導線**變細、形成空洞（open）或凸起（short）**，影響可靠度與壽命。**PG EM（電源 / 地）**：電流主要是**單一方向的直流平均電流**，最容易造成原子遷移，看**平均電流密度**。**Signal EM**：訊號線的電流是**雙向（充電、放電）**，有部分自我修復效果，主要看 **RMS 電流（發熱）與峰值電流**；高頻、大負載的訊號（尤其時脈網路）風險最高。
+
+修正方法：
+- **加寬金屬線**（或使用 NDR）、**增加 via 數量**（via 也有 EM 限制）。
+- **降低電流**：切分負載（插 buffer）、縮小 driver、降低切換頻率。
+- 電源網路：增加 stripe、分散電流路徑。
+- 改到較厚的金屬層。
+`);
+
+// ---------------- 物理驗證 ----------------
+Q('pr', 3, 1, '數位 IC 的實體驗證（physical verification）包含哪些內容？為什麼 APR 檢查過 DRC 還要用 Calibre 再檢查？', String.raw`
+= 實體驗證包含：**DRC**（設計規則：寬度、間距、面積、密度、enclosure、antenna 等）、**LVS**（版圖與電路是否一致）、**ERC**（電氣規則：浮接閘極、電源短路、井的連接）、**Antenna check**、**Density / fill**、**ESD / latch-up 規則**，以及 **DFM** 相關檢查。**為什麼還要 Calibre**：APR 工具內建的 DRC **只檢查它看得到的抽象層（LEF 的金屬與 via）與簡化過的規則**；Calibre 用 **foundry 正式的 sign-off rule deck**，對 **merge 了所有標準元件 / IP 的完整 GDS** 做檢查，涵蓋所有製程層與複雜規則，才是 tape-out 的依據。
+
+為什麼 DRC 前要先 merge：
+- APR 輸出的 GDS 中標準元件與 IP 只是參考（或抽象），要把它們真正的 GDS **合併進來**，才能檢查元件內部與元件和繞線之間的規則。
+
+Calibre DRC 的步驟：
+1. Stream out GDS 並 merge 標準元件、IP、IO 的 GDS。
+2. 準備 rule deck 與設定（top cell 名稱、layer map、需要跑的規則選項）。
+3. 執行 DRC，產生結果資料庫。
+4. 用 **RVE** 檢視錯誤、高亮位置（可以 cross-probe 回 APR 工具）。
+5. 修正後重跑直到乾淨，或對 foundry 同意的項目做 waiver。
+`);
+
+Q('pr', 2, 2, 'Calibre 跑完 DRC，你在哪裡修？為什麼？', String.raw`
+= **大多數在 APR 工具中修**：修改後資料庫、時序、繞線都能同步更新，而且 APR 能自動重新繞線並重新檢查；常用方式是把 Calibre 的錯誤結果**讀回 APR 工具標示位置**（例如匯入 marker），用 ECO route 或手動修正。**少數情況在版圖工具（Virtuoso / Calibre DESIGNrev）修**：例如**頂層整合、IP 邊界、fill 相關或 APR 看不到的層**的問題，但要記得**回寫或同步到 APR 資料庫**，否則下一次 stream out 又會出現。
+
+原則：
+- 能在 APR 修就在 APR 修，保持單一資料來源（single source of truth）。
+- 手動修改要記錄，並確認不影響時序與 LVS。
+`);
+
+Q('pr', 3, 2, 'LVS 要準備哪些資料？V2LVS 做什麼？LVS 和 formal（LEC）有什麼不同？', String.raw`
+= **LVS 資料**：**完整 GDS**（merge 後）、**源電路網表**（APR 輸出的 Verilog netlist 轉成 SPICE / CDL）、**標準元件與 IP 的 CDL / SPICE 網表**、**LVS rule deck**、**layer map 與 text（label）設定**、電源 / 地的名稱設定。**V2LVS**：把 **Verilog gate-level netlist 轉成 SPICE 格式**，並引用各標準元件的 SPICE 子電路，讓 LVS 可以拿來和版圖萃取出的電路比較。
+
+LVS vs LEC：
+| 項目 | LVS | LEC（formal equivalence） |
+| 比較對象 | 版圖（layout）vs 電路網表（schematic / netlist） | RTL vs netlist，或 netlist vs netlist |
+| 檢查內容 | 元件與連接是否一致（短路、斷路、元件類型與參數） | 邏輯功能是否等價 |
+| 層級 | 電晶體 / 元件 | 邏輯 |
+| 在流程中的角色 | 確認做出來的版圖就是 netlist | 確認合成、DFT、ECO 沒改變功能 |
+
+> 兩者都要通過：LEC 保證 netlist 功能正確，LVS 保證版圖等於該 netlist。
+`);
+
+Q('pr', 2, 2, 'LVS 常見錯誤有哪些？結果有哪幾種？先看哪個 report？為什麼要打 text？', String.raw`
+= **常見錯誤**：**short**（不同 net 接在一起，例如兩條訊號或 VDD/VSS 短路）、**open**（同一條 net 斷開）、**text 標錯或缺少**（pin 名稱不符）、**元件不符**（cell 被替換、參數不同）、**電源 / 地沒接**（井或基底連接錯誤、tie cell 問題）、**port 不符**。**結果分類**：**CORRECT（一致）**、**INCORRECT（不一致，有 net 或 device 錯誤）**、以及 extraction 階段就失敗或有警告（例如 stamping / text 問題）。
+
+先看哪個 report：
+- 先看 **extraction（ERC / 萃取）報告**：若萃取階段就有 short、text 衝突、stamping 錯誤，後面的比對結果都不可信。
+- 再看 **LVS 比對報告（summary → 不符的 net / device / port）**。
+
+為什麼打 text：
+- Text（label）告訴萃取工具「這塊金屬是哪個 port / net」，讓**版圖的 net 名稱能對應到 netlist**，比對才有起點；沒有 text 時工具只能靠拓樸猜，難以定位錯誤，頂層 port 也會不符。
+`);
+
+Q('pr', 2, 2, 'LVS 錯誤怎麼 debug？short 和 open 怎麼快速定位？HCell 有什麼好處？', String.raw`
+= **Debug 思路**：先修**萃取階段的問題**（text、short）→ 再看**數量最少、最明確的錯誤**（例如某個 port 不符）→ 從**有名字的 net** 開始追（text 處）→ 用 **RVE 高亮**對照版圖與網表 → 一次修一類錯誤後重跑（很多錯誤是同一個根因引起的連鎖反應）。
+
+快速定位：
+- **Short**：Calibre 的 **short isolation** 功能會找出把兩個 net 連在一起的**最短路徑 / 關鍵圖形**；也可以在 APR 工具中跑 «verify_connectivity» 類檢查先抓短路。
+- **Open**：看同一個 net 被拆成幾個片段，高亮各片段，找出中間缺的 via 或斷掉的線；APR 的 connectivity check 也能找出 open。
+
+HCell（hierarchical cell）：
+- 指定**標準元件 / IP 作為階層單位**，版圖與網表中相同的 cell 只比對一次，**大幅加快速度**，而且錯誤可以**定位到 cell 層級**，debug 更清楚。
+- HCell 清單通常是「同時出現在版圖與網表中、名稱對應的 cell」，可以由工具自動產生或手動寫成一個 cell 名稱對照檔。
+
+只做 layout 萃取（不比對）：
+- Calibre 可以只執行萃取（例如用 «-spice» 輸出版圖萃取出的網表），用來檢查萃取結果或給後續寄生萃取 / 模擬使用。
+`);
+
+Q('pr', 2, 2, '一個 block（例如 CPU core）的形狀、大小、IO port 位置和出 pin 層怎麼決定？', String.raw`
+= **大小**：由**標準元件面積 ÷ 目標利用率**，加上 **macro（SRAM）面積**、power switch、通道與 halo 空間估算；**形狀**：依頂層 floorplan 給的空間、macro 的擺放需求（長寬比）、以及與相鄰 block 的連線方向決定，常用矩形或 L 形（rectilinear）。**IO port 位置**：依**頂層與哪些 block 相連**決定，讓連線最短；匯流排 pin 依位元順序排在同一邊、時序關鍵的 pin 放在離對方最近的邊。**出 pin 層**：依頂層繞線方向與資源協調（水平邊用垂直層、垂直邊用水平層），避開頂層電源網格使用的層。
+
+延伸：
+- 這些都是頂層與 block 團隊共同協商的結果（pin assignment / budgeting），會反覆迭代。
+- Block 的時序預算（input / output delay）也一起決定。
+`);
+
+Q('pr', 2, 2, '怎麼 trace 設計的時脈結構？為什麼 CTS 後要高亮最長和最短的 clock path？clock tree 太長怎麼辦？', String.raw`
+= **Trace 時脈結構**：用工具指令（例如 «report_clock_tree»、«report_clocks»、PT 的 «report_transitive_fanout -clock_tree»）或 GUI 的 clock tree browser，從**時脈源**往下追：經過哪些 **clock mux、ICG、分頻器、generated clock**，最後到哪些 **sink**；確認每個分支都有對應的 SDC 時脈。**高亮最長 / 最短的 clock path**：這是**延遲（latency）上**最長與最短的路徑，決定 skew；它們不一定是**實體距離**最長或最短的，因為延遲還受 buffer 級數、負載、繞線層、ICG 等影響。高亮後可以看出**延遲差異的原因**（繞路、級數過多、某個 ICG 位置不佳）。
+
+Clock tree 太長（latency 太大）時：
+1. 檢查**時脈源（PLL / clock root）的位置**是否太偏，必要時移動或增加分配點（例如 H-tree / clock mesh / multi-source CTS）。
+2. 檢查**macro、blockage 造成的繞路**，調整 floorplan 開通道。
+3. 檢查**不必要的平衡**：不相關的 sink 被放在同一個 skew group，被迫一起延遲 → 拆分 skew group。
+4. 檢查 **CTS cell list 與 NDR**：驅動太弱或時脈繞在高電阻層。
+5. 減少不必要的時脈元件層級（例如多餘的 clock gating 層級）。
+`);
+
+})();
+// ================= 數位 IC 面試題庫：各公司考古題整理、面試技巧（行為面補充） =================
+(() => {
+const A = window.IV_Q = window.IV_Q || [];
+const Q = (c, f, l, t, h, k, kt) => A.push({ c, f, l, t, h, k, kt });
+
+// ---------------- 各公司考古題 ----------------
+Q('co', 3, 1, '總整理：各家數位 IC 面試「幾乎必考」的題目是哪些？', String.raw`
+= 綜合多篇面試心得，**每場幾乎都會出現**的是：**(1) setup / hold 定義、不等式、violation 修法（與 skew 的關係）**、**(2) CDC：亞穩態、2FF / 3FF、多 bit 怎麼傳、快到慢脈衝、AFIFO**、**(3) 同步 / 非同步 reset**、**(4) blocking / non-blocking**、**(5) 除頻電路（除 2、除 3、除 1.5）**、**(6) IC design flow 與用過的工具**、**(7) false path / multicycle path**、**(8) input / output delay**，加上**針對履歷與碩論 / 專案的深入追問**。
+
+準備優先順序：
+1. 自我介紹與專案簡報（每間都會考，佔分最多）。
+2. Setup / hold + CDC（必考，要能畫圖講解）。
+3. 除頻、deglitch、邊沿偵測、FSM 等手寫 Verilog。
+4. STA 例外、I/O delay、合成流程。
+5. 依職缺補強：DV 補 SV / UVM；後端補 APR / DFT；SoC 補匯流排與低功耗。
+
+> 各分類對應：時序 → STA、SDC；CDC → CDC、AFIFO；電路 → 經典電路題；流程 → 綜合・DFT・後段、後段 APR。
+`);
+
+Q('co', 3, 1, '聯發科（MTK）常考什麼？', String.raw`
+= 面試形式：**先報告自己的投影片（專案 / 碩論）**，再針對專案追問，最後主管介紹部門；不同部門差異很大，有的只問履歷，有的會考技術題。常見技術題：**setup / hold 計算、CDC（multi-bit）、false path 與 multicycle 的差異和設定值、input / output delay、同步與非同步差異、Gray code、看波形寫 RTL、IC design flow、SystemVerilog、用 MUX 組出加法器與乘法器、async FIFO、用 NAND 拼出 OR、除 3 電路、pre / post sim 差異、合成需要哪些檔案、除 1.5 電路、cache 如何加速 CPU、clock gating、clock skew 對 setup / hold 的影響、FPGA 與 ASIC 差異、post-layout sim 與 gate sim 差異**。
+
+心得重點：
+- **對自己的專案要熟到每個細節**：例如電路用了幾顆電晶體、cycle time 跑多少、為什麼選這個架構。主管可能盯著你最簡單的專案問「為什麼這麼簡單」，要準備好說明當時的目標與限制。
+- 可能被要求看成績單、問修過的課與學習動機。
+- 部分部門會被問領域知識（例如通訊部門問 OFDM），投遞前先了解部門產品。
+`);
+
+Q('co', 3, 1, '瑞昱（RTK）常考什麼？', String.raw`
+= 部分部門（例如網通 switch）**一上來就是白板題**：給邏輯求最小面積設計、產生特定頻率的時脈、純 RTL 設計，過程中會和主管討論；也有部門要求**分享螢幕直接寫 Verilog**、或**看波形寫出對應的 Verilog**。常見題目：**blocking / non-blocking、除頻電路、critical path 計算、用兩個 latch 組出 DFF、low power design、反向計數器、clock skew 對 setup / hold 的影響、setup / hold violation 解決方法、什麼寫法會產生 latch、用 MUX 設計 NAND、IC design flow、合成時 clock timing 怎麼決定、hold time 可以為 0 嗎、pipeline、multicycle 值怎麼設、PVT violation、CDC（1 bit 與 FIFO）、Verilog code 合成出來的電路型態**。
+
+心得重點：
+- 白板題重點是**思路清楚、和主管討論**，卡住時主動說出目前的想法，主管常會給提示。
+- 有主管會請你**回家模擬後寄波形**，並和你討論怎麼優化 → 準備好隨時能跑模擬的環境。
+`);
+
+Q('co', 2, 1, '聯詠（NTK）常考什麼？', String.raw`
+= 常有**線上英文 / 人格測驗**與**現場考卷**（難度偏高、範圍廣），主管會依考卷內容深入追問。常見題目：**除 2 電路（不要用計數器）、給 RTL 畫出合成電路、解釋 metastability、input / output delay 的作用與設值、pipeline、fault coverage、用 set max / min delay 處理 violation、非同步 reset 的問題、blocking / non-blocking、用 NAND / NOR 組出組合電路、setup / hold 為負值的情況、為什麼 hold time 和時脈頻率無關、full adder、進制轉換**。DV 部門的主管經驗豐富，會深入問驗證流程。
+
+心得重點：
+- 台南聯詠建議**請認識的人內推到指定部門**，否則履歷可能被分到不相關的部門。
+- 如果某部門進入二面，可能就收不到其他部門的一面，盡量一次面多個部門。
+`);
+
+Q('co', 2, 1, '群聯（Phison）、慧榮（SMI）常考什麼？', String.raw`
+= **群聯**：常見**人資先請你自介，再由多位工程師面試**，問碩論與基本觀念：**FPGA timing constraint、CDC（含 async FIFO）、同步 / 非同步 reset（畫圖）、blocking / non-blocking（畫圖 + 寫 code）、STA、false path / multicycle（畫電路佐證）、依時序圖寫 Verilog、ECC 記憶體、DFT / scan mode、setup / hold 不等式、clock gating、除頻、用 PMOS / NMOS 組 NAND 與 INV、metastability、XOR 真值表、用 MUX 設計 XOR、計數器從輸入到輸出要幾個 cycle、critical path、如何避免 clock skew / latch、cell library 的 hold time 特色、SystemVerilog 的作用**。也有面試者分享被**嚴格檢視成績單**的經驗。**慧榮**：**CDC、FSM、用 AND / OR 畫 MUX、low power design、timing violation 處理、IC design flow、SDF 內容、latch / DFF 差異、glitch 產生原因、用 NOR 拼 AND、input / output delay、說明 timing report、打兩級 DFF 能否解決所有 CDC、畫出 setup / hold 的 clock / data path、MUX 怎麼擺才省面積、用 INV 和 MUX 組 XOR、除 3 電路、edge / level trigger**。
+
+> 儲存控制器公司很重視 **ECC、DFT、基本邏輯閘與時序**，建議把「拼閘題」和「timing report 解讀」練熟。
+`);
+
+Q('co', 2, 1, '創意電子（GUC）後段 / DFT 部門常考什麼？', String.raw`
+= 後段與 DFT 部門會問實體設計與測試的完整知識：**APR flow、power ring、CTS 的作用、IR drop、scan chain、test coverage 與 fault coverage 的差異、scan reorder、lockup latch、BIST、stuck-at fault、transition delay fault、crosstalk、electromigration、畫出 scan FF（SDFF）、boundary scan、為什麼需要 DFT、DRC / LVS、ATPG、如何確認 APR 後的功能和 RTL 相同（LEC）、APR 指令、先進製程在後段會遇到的問題、LEF 和 DB 檔內容、wire load model**。
+
+準備建議：
+- 「後段 APR・Signoff」分類涵蓋 APR、power plan、IR / EM、CTS、物理驗證；「ATPG・MBIST」與「綜合・DFT・後段」涵蓋 DFT。
+- 能畫出 **SDFF（D 端前面一個 MUX，scan_en 選 D 或 SI）** 與說明 **lockup latch 的用途**（不同時脈域的 scan chain 交界借半個週期修 hold）。
+`);
+
+Q('co', 2, 1, '外商與 DV 職缺（Google、AMD、三星、晶心、Arm、高通）常考什麼？', String.raw`
+= **Google**：英文面試，題目可以和面試官討論；過來人建議**與其用 SV 刷 LeetCode，不如把 SystemVerilog 與 UVM 的規格讀熟**。**AMD**：問 SV 觀念、**現場寫程式**，約一半時間問專案經驗。**三星（竹北，OLED DDI）**：面談前有 **30 分鐘 SystemVerilog 筆試**，重點是 **array 操作、fork-join** 等基礎；之後問專案（被評為「偏維護經驗」可能不錄取 → 要強調自己主導設計 / 建環境的部分）。**晶心科技**：SoC 團隊問 **SV 與 UVM（各 component 之間的關係）**，CPU 團隊問 **cache**。**Arm（驗證一面）**：**AHB burst、APB / AHB 握手、同步 FIFO 空滿、MCDF 的仲裁與測試點、暫存器與鎖存器差別、setup / hold、跨時脈處理**。**高通**：畫 **flow chart、寫簡單 FSM、setup / hold 與 violation 修法、不可合成語法、Mealy / Moore 差別**。
+
+> DV 方向的準備重點：SV 資料型別與陣列、class / handle / copy、fork-join、constraint / randomize、covergroup、SVA、UVM phase / factory / config_db / sequence / TLM，以及「如何證明驗證完成」。
+`);
+
+Q('co', 2, 1, '工研院、台達電、創未來等公司常考什麼？', String.raw`
+= **工研院**：組合與循序電路差異、FF 與 latch 差異、是否設計過 ALU、MCU 中 pipeline 的目的、CDC 處理、cache 的功能、合成要準備哪些檔案、timing violation 時 slack 是正還是負、setup / hold 定義、timing violation 處理、合成時怎麼定義 PVT condition。**台達電**：**二補數 −1 除以 2 等於多少**、**取絕對值的電路**、setup / hold 畫圖解釋、timing violation 會發生什麼事、CDC 處理、**CDC 路徑上有組合電路的影響**、**為什麼 clkB 需要第二級 FF**、多 bit CDC 有哪些方法、design flow、為何想做數位 IC、怎麼評估自己已經準備好、期望待遇。**創未來**：投影片報告 15 分鐘並追問專案、**floating point 與 fixed point 差別、怎麼評估需要多少 bit、如何用硬體實作除以 5**。
+
+其他常見（綜合各篇）：
+- GAA 與 FinFET 差異、always 敏感列表有沒有 negedge rst 的差異、case 沒寫滿合成出什麼、判斷組合 / 循序、STA 與 DTA 差異、合成 constraint、input / output delay 怎麼設、**給一頁 paper 閱讀後說明重點**、Linux 指令熟悉度。
+- 低頻傳到高頻的重複取樣、DMA 原理、**DFF + XNOR 的頻率比**、deglitch filter、輪胎圈數差、**串列 LSB-first 判斷能否被 7 整除**、8 個數字相加等於 29。
+
+> 以上題目大多已收錄在對應分類，可以用搜尋框直接找關鍵字（例如「除 1.5」「XNOR」「被 7 整除」）。
+`);
+
+// ---------------- 行為面補充 ----------------
+Q('beh', 3, 1, '面試用的自我介紹 / 專案投影片怎麼做？報告時要注意什麼？', String.raw`
+= 投影片的目標是**在很短時間內讓面試官知道：你做了什麼、你的能力邊界在哪裡、你的貢獻是什麼**。結構建議：**自我介紹（1 頁）→ 技能總覽（1 頁）→ 2～3 個代表專案（每個 2～3 頁：背景與目標、架構圖、你的設計決策與取捨、量化結果、遇到的問題與解法）→ 總結與想做的方向（1 頁）**，總長控制在 10～15 分鐘。
+
+講解技巧：
+- **突出設計動機、方案取舍與難點**：為什麼這樣做、比較過哪些方案、最後的 PPA 數字。
+- **難點要選「你能說清楚怎麼解決」的**，不要丟出自己也講不清楚的問題，否則追問時會被問倒。
+- **主動引導**：在投影片放「我熟悉的技術」（例如 CDC、STA、低功耗），面試官常會順著問 → 把問題引導到自己擅長的範圍。
+- 沒做過的事情可以**先打預防針**（例如「AFIFO 只在課程中學過，實作是用 2FF」），再說明自己理解的部分。
+- 每一頁都可能被追問細節：數字、架構選擇、為什麼不用另一種方法。
+
+專案常見追問（事先準備好答案）：
+1. 這個地方為什麼要這樣做？目的是什麼？
+2. 事前有沒有做分析，如何保證效能一定提升？
+3. 如果重做一次，你會改進哪些地方？
+4. 你在這個專案的主要貢獻是什麼？
+5. 面積 / 功耗還能怎麼優化？新增功能後 timing 怎麼處理？如何確認模擬結果正確？
+`);
+
+Q('beh', 3, 1, '軟實力題怎麼準備？（領導力、學習力、團隊合作、抗壓性、面對挫折）', String.raw`
+= 每一種準備**一個具體故事**，用 **STAR（情境、任務、行動、結果）**回答，結果盡量量化，並說出**學到什麼**。同一個故事可以從不同角度回答多題，但至少準備 3～4 個不同的故事。
+
+| 能力 | 故事方向 |
+| 領導力 | 帶新人、主導某個子模組或流程改善、協調多人完成時程 |
+| 學習力 | 短時間學會新技術並應用（例如新協定、新工具、PQC） |
+| 團隊合作 | 和驗證 / 後端 / 軟體一起解決問題，衝突怎麼處理 |
+| 抗壓性 | tape-out 前的時程壓力、同時處理多個專案，如何排序 |
+| 面對挫折 | 某個設計失敗或 bug 很久找不到，如何調整方法、最後怎麼解決 |
+
+> 「合作經驗幾乎必考」：沒有正式專案合作經驗時，社團、系隊、課程分組也可以，但要講出你的角色與具體貢獻。
+`);
+
+Q('beh', 2, 1, '人資面試常問什麼？期望待遇、「你怎麼證明自己準備好了」怎麼回答？', String.raw`
+= 人資面試常問：**為什麼離職 / 為什麼想來、職涯規劃、優缺點、能接受的工時與地點、期望待遇、可到職日、是否有其他 offer**。**期望待遇**：先了解市場行情（同年資、同職務、同地區），給一個**有根據的範圍**，並說明「整體考量職務內容與發展」，避免一開始就給死數字或過低。**「怎麼評估你已經準備好了？」**：用**具體證據**回答——做過哪些相關專案與流程（RTL、合成、STA、驗證）、能獨立完成哪些工作、正在補強哪些部分，以及你的學習方式。
+
+其他提醒：
+- 回答要和技術面試的內容一致（例如說熟悉 STA，技術面就要能回答 STA 問題）。
+- 被問到現職公司細節時，注意**保密**，只談自己的角色與公開資訊。
+- 主動表達對部門產品的了解，展現動機。
+`);
+
+Q('beh', 2, 2, '面試中遇到不會的題目或被追問到答不出來，要怎麼應對？', String.raw`
+= 原則：**誠實、展現思考過程、給出你能推導的部分**。先**確認題目**（重述你的理解、問清楚條件），再**說出你知道的相關觀念**，嘗試**一步一步推導**；真的不知道就說「這部分我沒有實際經驗，我的理解是……，如果要做，我會先去查 / 用模擬驗證……」。**不要硬掰**，面試官通常比你更熟，硬掰比不會更扣分。
+
+實用技巧：
+- 白板題卡住時**說出目前的想法**，很多主管會給提示，看你能否接著往下做。
+- 題目超出範圍時（例如問到通訊、類比），說明自己的背景，並連結到你熟悉的部分。
+- 面試後把不會的題目記下來補強；有些主管會在面試後寄來說明，也可以主動回信討論。
+
+> 很多主管在意的是「解題態度與學習能力」：能清楚講出思路、接受提示並修正答案，比一開始就答對更有參考價值。
+`);
+
+})();
 // ================= 數位 IC 面試題庫：介面 =================
 // 題目資料：window.IV_Q = [{ c: 分類, f: 頻率 1–3, l: 難度 1–3, t: 題目, h: 講解（簡易標記）, k: 程式碼, kt: 'txt' 表示純文字圖 }]
 // 講解的簡易標記：
@@ -8055,8 +9628,8 @@ Q('lp', 3, 3, '安全 IP 能不能用 retention FF 保存金鑰？為什麼？',
     ['設計基本功', [['cdc', 'CDC・同步器・Reset'], ['rtl', 'RTL・Verilog・SV'], ['sta', 'STA・時序收斂'], ['sdc', 'SDC 約束教學'], ['pt', 'PrimeTime 語法'], ['lp', '低功耗設計']]],
     ['經典電路題', [['ckt', '經典電路題']]],
     ['安全 IP 專區', [['cry', '密碼演算法硬體'], ['sca', '側通道・故障注入'], ['sec', 'TEE・Secure Boot・金鑰'], ['arm', 'Arm CPU Security']]],
-    ['流程與驗證', [['flow', '綜合・DFT・後段'], ['dft', 'ATPG・MBIST'], ['ver', '驗證'], ['mk', 'Makefile 語法'], ['dbg', 'Debug Bus・CPU 監控'], ['vim', 'gvim 進階技巧'], ['rma', 'RMA・失效分析']]],
-    ['行為面', [['beh', '行為面・專案題']]]
+    ['流程與驗證', [['flow', '綜合・DFT・後段'], ['dft', 'ATPG・MBIST'], ['ver', '驗證'], ['mk', 'Makefile 語法'], ['dbg', 'Debug Bus・CPU 監控'], ['vim', 'gvim 進階技巧'], ['rma', 'RMA・失效分析'], ['pr', '後段 APR・Signoff']]],
+    ['面試實戰', [['co', '各公司考古題'], ['beh', '行為面・專案題']]]
   ];
   const CNAME = Object.fromEntries(CATS.flatMap(([, cs]) => cs));
   const ORDER = CATS.flatMap(([, cs]) => cs.map(c => c[0]));
