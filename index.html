@@ -170,7 +170,7 @@ body.dev-on .devnav { display: flex; }
 .themebtn:hover { background: var(--well); color: var(--fg); }
 .themebtn:focus-visible { outline: 2px solid var(--accent); }
 /* PQC、滑雪地圖、機場晃晃：滿版（不限最大寬度）；按「全螢幕」再把左側選單收起來，地圖／3D 拉高 */
-#v-pqc, #v-uvm, #v-iv, #v-ski, #v-airport { max-width: none; }
+#v-pqc, #v-uvm, #v-iv, #v-qa, #v-py, #v-p4, #v-ski, #v-airport { max-width: none; }
 .vhead-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 body.wide-full .shell { grid-template-columns: minmax(0, 1fr); background: none; }
 body.wide-full .side { display: none; }
@@ -714,9 +714,12 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
       <a href="#level" data-view="level"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>我獨自升級</span></a>
       <a href="#jp" data-view="jp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg><span>日文學習</span></a>
       <a href="#vn" data-view="vn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11a5 5 0 0 1 5 5v9H9a5 5 0 0 1-5-5z"/><path d="M8 10h8M8 14h5"/></svg><span>越南文學習</span></a>
+      <a href="#p4" data-view="p4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10"/><path d="M18 11c0 4-6 3-12 6"/></svg><span>Perforce P4</span></a>
       <a href="#pqc" data-view="pqc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M8.5 10.5h7M8.5 13.5h7M10 8.5v7M14 8.5v7"/></svg><span>PQC 後量子密碼</span></a>
-      <a href="#uvm" data-view="uvm"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><path d="M10 10v3a2 2 0 0 0 4 0v-3"/></svg><span>UVM 100 天</span></a>
+      <a href="#qa" data-view="qa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/></svg><span>量子演算法</span></a>
+      <a href="#py" data-view="py"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h6a3 3 0 0 1 3 3v4H8a3 3 0 0 0-3 3v3"/><path d="M16 20h-6a3 3 0 0 1-3-3v-4h9a3 3 0 0 0 3-3V7"/><circle cx="10.5" cy="6.5" r=".8"/><circle cx="13.5" cy="17.5" r=".8"/></svg><span>Python 0→OOP</span></a>
       <a href="#iv" data-view="iv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M9 9.5a3 3 0 1 1 3.5 3"/><path d="M12.5 13v.5"/></svg><span>數位 IC 面試</span></a>
+      <a href="#uvm" data-view="uvm"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><path d="M10 10v3a2 2 0 0 0 4 0v-3"/></svg><span>UVM 100 天</span></a>
     </div>
   </div>
   <div class="side-bottom"><a href="#owner" data-view="owner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>作者訊息</span></a><button type="button" class="themebtn" id="themeBtn" title="切換深色／淺色"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="themeIco" d=""/></svg><span id="themeLbl">自動</span></button></div>
@@ -1637,6 +1640,18 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
 <div class="view" id="v-iv" hidden>
   <header class="vhead"><div class="vhead-row"><h1>數位 IC 面試題庫</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>面試專用：AFIFO、AXI／APB／AHB、CDC、RTL、STA、低功耗、經典電路題，以及加解密 IP、側通道、TEE／Secure Boot、Arm CPU Security、流程驗證與行為面題目。每題附詳細講解與面試官可能追問；先自己講一遍再看答案，用「會／不熟／不會」自評，或用模擬面試隨機抽題。</p></header>
   <div id="ivRoot"><p class="st">載入中…</p></div>
+</div>
+<div class="view" id="v-qa" hidden>
+  <header class="vhead"><div class="vhead-row"><h1>量子演算法</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>從量子位元、量子閘、糾纏與測量開始，到量子傅立葉轉換（QFT）、相位估計與找週期，最後完整拆解 Shor 演算法，並實際示範如何用它破解 RSA。共 16 個主題，每個主題都有可以直接操作的量子電路模擬（在瀏覽器本機以狀態向量計算）。</p></header>
+  <div id="qaRoot"><p class="st">載入中…</p></div>
+</div>
+<div class="view" id="v-py" hidden>
+  <header class="vhead"><div class="vhead-row"><h1>Python 從 0 到 OOP</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>從變數、流程控制、函式、檔案與模組開始，到物件導向（類別、封裝、繼承、多型、特殊方法），再用 OOP 實作課本上的資料結構（堆疊、佇列、鏈結串列、雜湊表、樹、堆積、圖、Trie、併查集）。最後兩個專題：實作 Timsort 排序與用 BFS / A* 解迷宮，都附動畫視覺化。範例程式可以直接在瀏覽器執行（Pyodide）。</p></header>
+  <div id="pyRoot"><p class="st">載入中…</p></div>
+</div>
+<div class="view" id="v-p4" hidden>
+  <header class="vhead"><div class="vhead-row"><h1>Perforce P4 進階</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>已有基礎者的進階手冊：版本指定、考古（annotate／describe）、格式化輸出與批次操作、CL 與 shelve 管理、reconcile／undo、workspace 對應、stream 的 merge down／copy up、integrate 與 cherry-pick，以及用 P4Python 寫自動化腳本、送出前檢查、P4V 進階功能與 IC 專案實務。附版本指定產生器與可搜尋的指令速查表。</p></header>
+  <div id="p4Root"><p class="st">載入中…</p></div>
 </div>
 <div class="view" id="v-uvm" hidden>
   <header class="vhead"><div class="vhead-row"><h1>100 天學 UVM</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>每天一個主題：觀念講解加上可以直接複製的 SystemVerilog / UVM 範例。從 SystemVerilog 物件導向開始，一路到 sequence、scoreboard、暫存器模型 RAL，最後完成一個 APB 計時器的完整驗證專案。</p></header>
@@ -3378,8 +3393,8 @@ const hexAuth = (() => {
 })();
 
 const showView = (() => {
-  const VIEWS = ['crypto', 'soft', 'scripts', 'todo', 'ski', 'airport', 'jtrans', 'jweather', 'casi', 'travel', 'owner', 'chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc', 'uvm', 'iv'];
-  const DEV_VIEWS = ['chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc', 'uvm', 'iv'];
+  const VIEWS = ['crypto', 'soft', 'scripts', 'todo', 'ski', 'airport', 'jtrans', 'jweather', 'casi', 'travel', 'owner', 'chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc', 'uvm', 'iv', 'qa', 'py', 'p4'];
+  const DEV_VIEWS = ['chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc', 'uvm', 'iv', 'qa', 'py', 'p4'];
   const links = document.querySelectorAll('.side [data-view]');
   function showView(v) {
     if (v === 'haneda') v = 'airport';
@@ -3432,11 +3447,50 @@ const showView = (() => {
   let loaded = false;
   const load = () => {
     if (loaded || $('v-iv').hidden) return; loaded = true;
-    const s = document.createElement('script'); s.src = 'iv/iv.js?v=b7b2538629';
+    const s = document.createElement('script'); s.src = 'iv/iv.js?v=f19d5620f9';
     s.onerror = () => { loaded = false; $('ivRoot').innerHTML = '<p class="st err">載入 iv/iv.js 失敗：請確認 iv 資料夾和網頁放在同一層。</p>'; };
     document.body.appendChild(s);
   };
   document.addEventListener('viewchange', e => { if (e.detail === 'iv') load(); });
+  load();
+})();
+
+// ===== Perforce P4 進階：第一次打開這一頁才載入 p4/p4.js =====
+(() => {
+  let loaded = false;
+  const load = () => {
+    if (loaded || $('v-p4').hidden) return; loaded = true;
+    const s = document.createElement('script'); s.src = 'p4/p4.js?v=f99247ca63';
+    s.onerror = () => { loaded = false; $('p4Root').innerHTML = '<p class="st err">載入 p4/p4.js 失敗：請確認 p4 資料夾和網頁放在同一層。</p>'; };
+    document.body.appendChild(s);
+  };
+  document.addEventListener('viewchange', e => { if (e.detail === 'p4') load(); });
+  load();
+})();
+
+// ===== Python 從 0 到 OOP：第一次打開這一頁才載入 py/py.js =====
+(() => {
+  let loaded = false;
+  const load = () => {
+    if (loaded || $('v-py').hidden) return; loaded = true;
+    const s = document.createElement('script'); s.src = 'py/py.js?v=4d126b421a';
+    s.onerror = () => { loaded = false; $('pyRoot').innerHTML = '<p class="st err">載入 py/py.js 失敗：請確認 py 資料夾和網頁放在同一層。</p>'; };
+    document.body.appendChild(s);
+  };
+  document.addEventListener('viewchange', e => { if (e.detail === 'py') load(); });
+  load();
+})();
+
+// ===== 量子演算法：第一次打開這一頁才載入 qa/qa.js =====
+(() => {
+  let loaded = false;
+  const load = () => {
+    if (loaded || $('v-qa').hidden) return; loaded = true;
+    const s = document.createElement('script'); s.src = 'qa/qa.js?v=7b9f861a1a';
+    s.onerror = () => { loaded = false; $('qaRoot').innerHTML = '<p class="st err">載入 qa/qa.js 失敗：請確認 qa 資料夾和網頁放在同一層。</p>'; };
+    document.body.appendChild(s);
+  };
+  document.addEventListener('viewchange', e => { if (e.detail === 'qa') load(); });
   load();
 })();
 
