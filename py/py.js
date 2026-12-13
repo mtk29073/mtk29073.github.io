@@ -2826,12 +2826,1486 @@ print("DFS", len(dfs(m, s, e)[0]) - 1, "步")
 print("BFS", len(bfs(m, s, e)[0]) - 1, "步")`]
   ]);
 })();
+// ================= Python 從 0 到 OOP：LeetCode 解題技巧 =================
+// L(章節, id, 標題, 講解, 範例程式[[標題, 程式]], 練習[[題目, 解答程式]], 動畫)
+(() => {
+  const PY = window.PY = window.PY || {};
+  const T = PY.LESSONS = PY.LESSONS || [];
+  const L = (sec, id, title, h, code = [], ex = [], demo = '') => T.push({ sec, id, title, h, code, ex, demo });
+
+  L('lc', 'lcmap', 'LeetCode 解題模式總覽：看到題目先想哪一招', String.raw`
+= 刷題的關鍵不是背題目，而是**認出題目屬於哪一種模式**。大約 80% 的常見題目，都能用下面十幾種模式解決。上方的動畫一次展示 10 種最常用的模式。
+
+## 題目的「訊號字」→ 該用的模式
+| 題目出現 | 先想 | 典型時間 | 代表題（LeetCode 題號） |
+| 排序陣列、找兩個數、左右夾擊 | 雙指標 Two Pointers | O(n) | 167、15、11 |
+| 連續子陣列 / 子字串、長度 k、最長 / 最短 | 滑動窗口 Sliding Window | O(n) | 3、209、76 |
+| 鏈結串列有沒有環、找中點 | 快慢指標 Fast & Slow | O(n) | 141、142、876 |
+| 排序、找邊界、「最小的最大值」 | 二分搜尋 Binary Search | O(log n) | 704、33、875 |
+| 看過沒有、配對、計數、分組 | 雜湊表 Hash Map | O(n) | 1、49、128 |
+| 最短步數、一層一層、網格擴散 | 廣度優先 BFS | O(V + E) | 102、200、994 |
+| 所有路徑、連通塊、樹的遞迴 | 深度優先 DFS | O(V + E) | 104、112、200 |
+| 所有組合 / 排列 / 子集 | 回溯 Backtracking | 指數 | 46、78、39 |
+| 最多 / 最少 / 幾種方法、可拆成子問題 | 動態規劃 DP | 視狀態數 | 70、198、322 |
+| 前 k 大 / 小、第 k 個 | Top-K 堆積 | O(n log k) | 215、347、973 |
+| 區間和、和為 k 的子陣列 | 前綴和 Prefix Sum | O(n) | 303、560 |
+| 下一個更大 / 更小的元素 | 單調堆疊 Monotonic Stack | O(n) | 739、496、84 |
+| 區間重疊、會議室 | 區間合併 Intervals | O(n log n) | 56、57、435 |
+| 先修課程、依賴順序 | 拓撲排序 Topological Sort | O(V + E) | 207、210 |
+
+## 解題流程（面試也適用）
+1. **釐清題目**：輸入範圍、會不會有重複、空輸入、負數？先講出一兩個例子。
+2. **先說暴力解**：知道正確答案長什麼樣，順便算出它的複雜度。
+3. **找瓶頸，套模式**：暴力解重複做了什麼事？（重複掃描 → 窗口；重複查找 → 雜湊；重複子問題 → DP）
+4. **寫程式**：先寫模板骨架，再填題目細節。
+5. **用例子手動跑一遍**，再檢查邊界（空、一個元素、全部相同、最大值）。
+
+## 看資料範圍反推複雜度
+| n 的大小 | 可接受的複雜度 | 常見做法 |
+| ≤ 10 | O(n!)、O(2^{n}) | 回溯、暴力 |
+| ≤ 1000 | O(n^{2}) | 雙迴圈、二維 DP |
+| ≤ 10^{5} | O(n log n) | 排序、堆積、二分 |
+| ≤ 10^{7} | O(n) | 雙指標、雜湊、前綴和 |
+| 更大 | O(log n)、O(1) | 二分、數學 |
+
+> Python 刷題常用工具：«collections.deque»（佇列）、«collections.Counter / defaultdict»（計數）、«heapq»（最小堆積）、«bisect»（二分）、«functools.cache»（記憶化）。
+`, [
+    ['Python 刷題常用工具速覽', String.raw`from collections import deque, Counter, defaultdict
+import heapq, bisect
+from functools import cache
+
+q = deque([1, 2]); q.append(3); print("deque:", q.popleft(), list(q))
+print("Counter:", Counter("banana").most_common(2))
+g = defaultdict(list); g["a"].append("b"); print("defaultdict:", dict(g))
+h = [5, 1, 9]; heapq.heapify(h); print("heap 最小:", heapq.heappop(h))
+a = [1, 3, 5, 7]; print("bisect 插入位置:", bisect.bisect_left(a, 4))
+
+@cache
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+print("fib(50) =", fib(50))`]
+  ], [], 'lcboard');
+
+  L('lc', 'tp', '1. 雙指標 Two Pointers：左右夾擊', String.raw`
+= 用兩個索引同時掃描，每一步依條件移動其中一個，把 O(n^{2}) 的「兩兩配對」降成 **O(n)**。最常見的前提是**陣列已排序**。
+
+## 兩種形式
+| 形式 | 怎麼走 | 用在 |
+| 對撞指標 | l 從左、r 從右，往中間靠 | 排序陣列找兩數和、回文、盛水容器 |
+| 同向指標（讀寫指標） | 兩個都從左邊出發，一快一慢 | 原地去重、移除元素、合併排序陣列 |
+
+## 為什麼可以安全地移動指標
+排序後，若 «a[l] + a[r] < t»，把 r 往左只會更小，所以 a[l] 不可能和任何數湊成 t → 放心 «l += 1»。反之亦然。**每次移動都排除了一整排不可能的組合**，這就是 O(n) 的原因。
+
+## 模板
+- «l, r = 0, len(a) - 1»
+- «while l < r:» 算出目前的值 → 符合就記錄 / 回傳；太小 «l += 1»；太大 «r -= 1»
+
+! 3Sum 這類題目要**跳過重複值**，否則答案會重複。
+`, [
+    ['167. 排序陣列的兩數和', String.raw`def two_sum_sorted(a, t):
+    l, r = 0, len(a) - 1
+    while l < r:
+        s = a[l] + a[r]
+        if s == t:
+            return l, r
+        if s < t:
+            l += 1          # 太小：左邊換大一點的
+        else:
+            r -= 1          # 太大：右邊換小一點的
+    return None
+
+print(two_sum_sorted([1, 3, 4, 6, 8, 11], 10))   # (2, 3) → 4 + 6`],
+    ['15. 3Sum（排序 + 固定一個 + 雙指標，跳過重複）', String.raw`def three_sum(nums):
+    nums.sort()
+    res = []
+    for i in range(len(nums) - 2):
+        if i and nums[i] == nums[i - 1]:
+            continue                      # 固定的數重複就跳過
+        l, r = i + 1, len(nums) - 1
+        while l < r:
+            s = nums[i] + nums[l] + nums[r]
+            if s < 0:
+                l += 1
+            elif s > 0:
+                r -= 1
+            else:
+                res.append([nums[i], nums[l], nums[r]])
+                while l < r and nums[l] == nums[l + 1]:
+                    l += 1
+                while l < r and nums[r] == nums[r - 1]:
+                    r -= 1
+                l += 1; r -= 1
+    return res
+
+print(three_sum([-1, 0, 1, 2, -1, -4]))   # [[-1, -1, 2], [-1, 0, 1]]`],
+    ['11. 盛最多水的容器', String.raw`def max_area(h):
+    l, r, best = 0, len(h) - 1, 0
+    while l < r:
+        best = max(best, (r - l) * min(h[l], h[r]))
+        # 水位由矮的那邊決定：移動高的那邊不可能變更好
+        if h[l] < h[r]:
+            l += 1
+        else:
+            r -= 1
+    return best
+
+print(max_area([1, 8, 6, 2, 5, 4, 8, 3, 7]))   # 49`]
+  ], [
+    ['（26）原地移除排序陣列中的重複元素，回傳新長度 k，前 k 個為不重複的值。', String.raw`def remove_dup(a):
+    w = 0                          # 寫入位置（慢指標）
+    for x in a:                    # 讀取（快指標）
+        if w == 0 or x != a[w - 1]:
+            a[w] = x
+            w += 1
+    return w
+
+a = [0, 0, 1, 1, 1, 2, 2, 3, 3, 4]
+k = remove_dup(a)
+print(k, a[:k])   # 5 [0, 1, 2, 3, 4]`],
+    ['（125）判斷字串是否為回文，只考慮英數字、忽略大小寫。', String.raw`def is_pal(s):
+    l, r = 0, len(s) - 1
+    while l < r:
+        if not s[l].isalnum():
+            l += 1
+        elif not s[r].isalnum():
+            r -= 1
+        else:
+            if s[l].lower() != s[r].lower():
+                return False
+            l += 1; r -= 1
+    return True
+
+print(is_pal("A man, a plan, a canal: Panama"))   # True`]
+  ], 'lc_tp');
+
+  L('lc', 'sw', '2. 滑動窗口 Sliding Window：連續區間的最佳解', String.raw`
+= 題目問「**連續**子陣列 / 子字串」的最長、最短、總和、個數時，維護一個窗口 [l, r]：右邊加入新元素、左邊移出舊元素，**每個元素最多進出一次 → O(n)**。
+
+## 兩種窗口
+| 類型 | 做法 | 例題 |
+| 固定長度 k | 加入 a[r]、移出 a[r - k] | 長度 k 的最大平均（643） |
+| 可變長度 | r 一直往右；**條件不滿足時** l 往右縮 | 最長無重複子字串（3）、最短子陣列和 ≥ t（209） |
+
+## 可變窗口模板
+- «l = 0»
+- «for r, x in enumerate(a):» 把 x 加進窗口狀態
+- «while 窗口不合法:» 移出 a[l]、«l += 1»
+- 更新答案（最長在 while 之後更新；最短在 while 裡面更新）
+
+> 窗口狀態通常是一個數字（總和）或一個 Counter / set（字元出現次數）。
+
+! 陣列有**負數**時，「總和」不具單調性，滑動窗口會失效 → 改用前綴和 + 雜湊表（見「前綴和」）。
+`, [
+    ['固定窗口：長度 k 的最大和', String.raw`def max_sum_k(a, k):
+    s = sum(a[:k])
+    best = s
+    for r in range(k, len(a)):
+        s += a[r] - a[r - k]     # 右邊進來一個、左邊出去一個
+        best = max(best, s)
+    return best
+
+print(max_sum_k([2, 1, 5, 1, 3, 2], 3))   # 9（5 + 1 + 3）`],
+    ['3. 最長無重複字元的子字串', String.raw`def longest_unique(s):
+    seen = {}                    # 字元 → 最後出現的位置
+    l = best = 0
+    for r, ch in enumerate(s):
+        if ch in seen and seen[ch] >= l:
+            l = seen[ch] + 1     # 直接跳過重複字元
+        seen[ch] = r
+        best = max(best, r - l + 1)
+    return best
+
+for s in ["abcabcbb", "bbbbb", "pwwkew"]:
+    print(s, longest_unique(s))   # 3 1 3`],
+    ['209. 總和 ≥ target 的最短子陣列', String.raw`def min_len(target, a):
+    l = s = 0
+    best = float("inf")
+    for r, x in enumerate(a):
+        s += x
+        while s >= target:              # 合法 → 盡量縮短
+            best = min(best, r - l + 1)
+            s -= a[l]
+            l += 1
+    return 0 if best == float("inf") else best
+
+print(min_len(7, [2, 3, 1, 2, 4, 3]))   # 2（[4, 3]）`]
+  ], [
+    ['（438）找出字串 s 中所有 p 的字母異位詞的起始索引。', String.raw`from collections import Counter
+
+def find_anagrams(s, p):
+    k, need, win, res = len(p), Counter(p), Counter(), []
+    for r, ch in enumerate(s):
+        win[ch] += 1
+        if r >= k:
+            win[s[r - k]] -= 1
+            if win[s[r - k]] == 0:
+                del win[s[r - k]]
+        if win == need:
+            res.append(r - k + 1)
+    return res
+
+print(find_anagrams("cbaebabacd", "abc"))   # [0, 6]`]
+  ], 'lc_sw');
+
+  L('lc', 'fs', '3. 快慢指標 Fast & Slow：找環、找中點', String.raw`
+= 兩個指標從同一處出發，**慢的一次走 1 步、快的一次走 2 步**。如果有環，快的一定會在環裡追上慢的；如果沒有環，快的會先走到結尾。只需要 **O(1) 額外空間**。
+
+## 三個經典用法
+| 問題 | 做法 |
+| 有沒有環（141） | fast 追上 slow → 有環；fast 走到 None → 無環 |
+| 環的入口（142） | 相遇後，一個指標回到 head，兩個都一次走 1 步，再相遇處就是入口 |
+| 中點（876） | fast 走到底時，slow 正好在中間 |
+
+## 為什麼一定會相遇
+進入環之後，fast 每一步比 slow 多走 1 格，兩者距離每次縮短 1，所以不會「跳過」對方。
+
+> 不只鏈結串列：「快樂數」（202）、「找重複數」（287）都能把數字的變化看成一條可能有環的鏈。
+`, [
+    ['141 / 142. 判斷有環並找出入口', String.raw`class Node:
+    def __init__(self, v):
+        self.val, self.next = v, None
+
+def build(vals, pos):
+    nodes = [Node(v) for v in vals]
+    for a, b in zip(nodes, nodes[1:]):
+        a.next = b
+    if pos >= 0:
+        nodes[-1].next = nodes[pos]          # 尾巴接回 pos 形成環
+    return nodes[0]
+
+def cycle_entry(head):
+    slow = fast = head
+    while fast and fast.next:
+        slow, fast = slow.next, fast.next.next
+        if slow is fast:                     # 相遇：有環
+            p = head
+            while p is not slow:
+                p, slow = p.next, slow.next
+            return p.val
+    return None
+
+print(cycle_entry(build([0, 1, 2, 3, 4, 5], 2)))   # 2
+print(cycle_entry(build([0, 1, 2, 3], -1)))        # None`],
+    ['876. 鏈結串列的中點', String.raw`def middle(head):
+    slow = fast = head
+    while fast and fast.next:
+        slow, fast = slow.next, fast.next.next
+    return slow.val
+
+print(middle(build([1, 2, 3, 4, 5], -1)))      # 3
+print(middle(build([1, 2, 3, 4, 5, 6], -1)))   # 4（偶數個取後面那個）`]
+  ], [
+    ['（202）快樂數：反覆把各位數平方相加，最後變成 1 就是快樂數。用快慢指標判斷。', String.raw`def is_happy(n):
+    nxt = lambda x: sum(int(d) ** 2 for d in str(x))
+    slow, fast = n, nxt(n)
+    while fast != 1 and slow != fast:
+        slow, fast = nxt(slow), nxt(nxt(fast))
+    return fast == 1
+
+print(is_happy(19), is_happy(2))   # True False`]
+  ], 'lc_fs');
+
+  L('lc', 'bs', '4. 二分搜尋 Binary Search：每次砍一半', String.raw`
+= 只要能回答「答案在左半還是右半？」，就能每次排除一半，**O(log n)**。不只用在排序陣列，也能用在「**答案本身有單調性**」的題目（二分答案）。
+
+## 最不容易錯的模板：找第一個符合條件的位置
+- «lo, hi = 0, len(a)»（hi 不包含，左閉右開）
+- «while lo < hi:» «mid = (lo + hi) // 2»
+- 條件成立 → «hi = mid»（答案在 mid 或左邊）；否則 «lo = mid + 1»
+- 結束時 lo 就是第一個符合的位置（可能等於 len(a)，代表都不符合）
+
+這就是 Python «bisect.bisect_left» 的行為。
+
+## 三種題型
+| 題型 | 例題 | 條件 |
+| 找值 / 插入位置 | 704、35 | a[mid] ≥ t |
+| 旋轉排序陣列 | 33、153 | 先判斷哪一半是排序好的 |
+| 二分答案 | 875 Koko 吃香蕉、1011 運送包裹 | 「速度 = mid 能不能完成？」 |
+
+! 常見錯誤：«while lo <= hi» 和 «lo < hi» 混用、«hi = mid» 和 «hi = mid - 1» 混用 → 死迴圈或漏掉答案。**固定用一套模板**。
+`, [
+    ['704 / 35. 找值與插入位置（左閉右開模板）', String.raw`def lower_bound(a, t):
+    lo, hi = 0, len(a)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[mid] >= t:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+a = [2, 5, 8, 12, 16, 23, 38, 56]
+i = lower_bound(a, 23)
+print(i, a[i] == 23)              # 5 True
+print(lower_bound(a, 13))         # 4：13 應插在 index 4
+
+import bisect
+print(bisect.bisect_left(a, 13))  # 4：標準函式庫做同樣的事`],
+    ['875. 二分答案：Koko 吃香蕉', String.raw`import math
+
+def min_speed(piles, h):
+    def ok(k):                       # 速度 k 能不能在 h 小時內吃完？
+        return sum(math.ceil(p / k) for p in piles) <= h
+    lo, hi = 1, max(piles)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if ok(mid):
+            hi = mid                 # 可以 → 試更慢
+        else:
+            lo = mid + 1
+    return lo
+
+print(min_speed([3, 6, 7, 11], 8))          # 4
+print(min_speed([30, 11, 23, 4, 20], 5))    # 30`],
+    ['153. 旋轉排序陣列的最小值', String.raw`def find_min(a):
+    lo, hi = 0, len(a) - 1
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[mid] > a[hi]:
+            lo = mid + 1     # 最小值在右半
+        else:
+            hi = mid         # mid 可能就是最小值
+    return a[lo]
+
+print(find_min([4, 5, 6, 7, 0, 1, 2]))   # 0`]
+  ], [
+    ['（34）在排序陣列中找出 target 的第一個和最後一個位置，找不到回傳 [-1, -1]。', String.raw`def search_range(a, t):
+    def lb(x):
+        lo, hi = 0, len(a)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if a[mid] >= x: hi = mid
+            else: lo = mid + 1
+        return lo
+    i = lb(t)
+    if i == len(a) or a[i] != t:
+        return [-1, -1]
+    return [i, lb(t + 1) - 1]
+
+print(search_range([5, 7, 7, 8, 8, 10], 8))   # [3, 4]
+print(search_range([5, 7, 7, 8, 8, 10], 6))   # [-1, -1]`]
+  ], 'lc_bs');
+
+  L('lc', 'hm', '5. 雜湊表 Hash Map：「看過了嗎？」', String.raw`
+= 把「找某個值」從 O(n) 降到 **平均 O(1)**。只要題目需要反覆問「這個東西出現過嗎？出現幾次？在哪裡？」，就用 dict / set。
+
+## 常見用法
+| 用途 | 工具 | 例題 |
+| 看過沒有 | «set» | 217 重複元素、128 最長連續序列 |
+| 值 → 索引 | «dict» | 1 兩數和 |
+| 計數 | «Counter» | 242 異位詞、347 前 k 高頻 |
+| 分組 | «defaultdict(list)» | 49 字母異位詞分組 |
+| 前綴和出現次數 | «dict» | 560 和為 k 的子陣列 |
+
+## 兩數和的關鍵想法
+走到 x 時，問「**t − x 之前看過嗎？**」。看過就找到答案；沒看過就把 x 記下來。只走一遍，O(n)。
+
+> 分組題的訣竅是找到一個「**同組的東西都一樣**」的 key：異位詞用排序後的字串或 26 個字母的計數 tuple。
+
+! dict 的 key 必須是不可變的（hashable）：list 不能當 key，要轉成 tuple。
+`, [
+    ['1. 兩數和', String.raw`def two_sum(nums, t):
+    seen = {}                       # 值 → 索引
+    for i, x in enumerate(nums):
+        if t - x in seen:
+            return [seen[t - x], i]
+        seen[x] = i
+    return []
+
+print(two_sum([3, 8, 2, 7], 9))     # [2, 3]：2 + 7`],
+    ['49. 字母異位詞分組', String.raw`from collections import defaultdict
+
+def group_anagrams(words):
+    g = defaultdict(list)
+    for w in words:
+        g["".join(sorted(w))].append(w)    # 排序後相同 → 同一組
+    return list(g.values())
+
+print(group_anagrams(["eat", "tea", "tan", "ate", "nat", "bat"]))`],
+    ['128. 最長連續序列（O(n)）', String.raw`def longest_consecutive(nums):
+    s = set(nums)
+    best = 0
+    for x in s:
+        if x - 1 not in s:            # 只從序列的起點開始數
+            y = x
+            while y + 1 in s:
+                y += 1
+            best = max(best, y - x + 1)
+    return best
+
+print(longest_consecutive([100, 4, 200, 1, 3, 2]))   # 4（1,2,3,4）`]
+  ], [
+    ['（242）判斷 t 是否為 s 的字母異位詞。', String.raw`from collections import Counter
+
+def is_anagram(s, t):
+    return Counter(s) == Counter(t)
+
+print(is_anagram("anagram", "nagaram"), is_anagram("rat", "car"))   # True False`]
+  ], 'lc_hm');
+
+  L('lc', 'bfs', '6. BFS 廣度優先：一層一層擴散，求最短步數', String.raw`
+= 用**佇列（deque）**從起點一層一層往外走。因為是「先近後遠」，**第一次到達某個點時的步數就是最短步數**（每一步成本相同時）。
+
+## 模板
+- «q = deque([start]); seen = {start}»
+- «while q:» «node = q.popleft()»，把還沒看過的鄰居加入佇列並標記
+- 要算層數 / 步數：每一輪先記下 «len(q)»，處理完這一層再把步數加 1
+
+## 適用題型
+| 題型 | 例題 |
+| 樹的層序走訪 | 102、199 右視圖 |
+| 網格最短路徑 / 擴散 | 994 腐爛的橘子、1091 |
+| 連通塊計數 | 200 島嶼數量（BFS 或 DFS 皆可） |
+| 狀態最短轉換 | 127 單字接龍、752 開鎖 |
+
+! **加入佇列時就標記 seen**，不要等到取出時才標記，否則同一個點會被重複加入很多次。
+
+> 多個起點同時擴散（例如所有腐爛的橘子）：一開始就把所有起點放進佇列，稱為**多源 BFS**。
+`, [
+    ['102. 二元樹的層序走訪', String.raw`from collections import deque
+
+class TreeNode:
+    def __init__(self, v, l=None, r=None):
+        self.val, self.left, self.right = v, l, r
+
+def level_order(root):
+    if not root:
+        return []
+    q, res = deque([root]), []
+    while q:
+        level = []
+        for _ in range(len(q)):          # 只處理目前這一層
+            n = q.popleft()
+            level.append(n.val)
+            if n.left: q.append(n.left)
+            if n.right: q.append(n.right)
+        res.append(level)
+    return res
+
+root = TreeNode(1, TreeNode(2, TreeNode(4), TreeNode(5)), TreeNode(3, TreeNode(6), TreeNode(7)))
+print(level_order(root))   # [[1], [2, 3], [4, 5, 6, 7]]`],
+    ['994. 腐爛的橘子（多源 BFS）', String.raw`from collections import deque
+
+def oranges(grid):
+    R, C = len(grid), len(grid[0])
+    q = deque((r, c) for r in range(R) for c in range(C) if grid[r][c] == 2)
+    fresh = sum(row.count(1) for row in grid)
+    minutes = 0
+    while q and fresh:
+        for _ in range(len(q)):
+            r, c = q.popleft()
+            for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < R and 0 <= nc < C and grid[nr][nc] == 1:
+                    grid[nr][nc] = 2          # 加入時就標記
+                    fresh -= 1
+                    q.append((nr, nc))
+        minutes += 1
+    return minutes if fresh == 0 else -1
+
+print(oranges([[2, 1, 1], [1, 1, 0], [0, 1, 1]]))   # 4`]
+  ], [
+    ['（200）計算網格中的島嶼數量（"1" 是陸地），用 BFS。', String.raw`from collections import deque
+
+def num_islands(g):
+    R, C, cnt = len(g), len(g[0]), 0
+    for r in range(R):
+        for c in range(C):
+            if g[r][c] == "1":
+                cnt += 1
+                g[r][c] = "0"
+                q = deque([(r, c)])
+                while q:
+                    y, x = q.popleft()
+                    for ny, nx in ((y+1, x), (y-1, x), (y, x+1), (y, x-1)):
+                        if 0 <= ny < R and 0 <= nx < C and g[ny][nx] == "1":
+                            g[ny][nx] = "0"
+                            q.append((ny, nx))
+    return cnt
+
+grid = [list("11000"), list("11000"), list("00100"), list("00011")]
+print(num_islands(grid))   # 3`]
+  ], 'lc_bfs');
+
+  L('lc', 'dfs', '7. DFS 深度優先：一路走到底再回頭', String.raw`
+= 沿著一條路走到底，走不下去再回頭換一條。用**遞迴**（隱含的呼叫堆疊）或**明確的堆疊**實作。適合「**探索所有可能**」、樹的遞迴題、連通塊。
+
+## 樹的 DFS：想清楚「回傳什麼」
+大部分樹題都是：**對左右子樹遞迴拿到答案，再在目前節點合併**。
+| 題目 | 遞迴回傳 | 合併 |
+| 104 最大深度 | 子樹深度 | 1 + max(左, 右) |
+| 112 路徑總和 | 是否存在 | 左 or 右（目標減去目前值） |
+| 543 直徑 | 子樹深度 | 順便更新全域最大的 左 + 右 |
+| 98 驗證 BST | 是否合法 | 傳入上下界 |
+
+## 圖 / 網格的 DFS
+- 用 «seen» 或直接改網格值，避免重複走訪。
+- Python 遞迴深度預設約 1000，大網格要 «sys.setrecursionlimit» 或改用堆疊。
+
+## 走訪順序
+| 順序 | 時機 | 用途 |
+| 前序 | 進入節點時處理 | 複製樹、序列化 |
+| 中序 | 左子樹之後 | BST 會得到排序結果 |
+| 後序 | 左右子樹都處理完 | 需要子樹答案（高度、刪除） |
+`, [
+    ['104 / 112. 最大深度與路徑總和', String.raw`class TreeNode:
+    def __init__(self, v, l=None, r=None):
+        self.val, self.left, self.right = v, l, r
+
+def max_depth(n):
+    if not n:
+        return 0
+    return 1 + max(max_depth(n.left), max_depth(n.right))
+
+def has_path_sum(n, t):
+    if not n:
+        return False
+    if not n.left and not n.right:          # 葉節點
+        return n.val == t
+    return has_path_sum(n.left, t - n.val) or has_path_sum(n.right, t - n.val)
+
+root = TreeNode(5, TreeNode(4, TreeNode(11, TreeNode(7), TreeNode(2))),
+                   TreeNode(8, TreeNode(13), TreeNode(4, None, TreeNode(1))))
+print(max_depth(root), has_path_sum(root, 22))   # 4 True（5→4→11→2）`],
+    ['前序 / 中序 / 後序（遞迴與堆疊版）', String.raw`def preorder(n):
+    return [n.val] + preorder(n.left) + preorder(n.right) if n else []
+
+def inorder(n):
+    return inorder(n.left) + [n.val] + inorder(n.right) if n else []
+
+def preorder_iter(root):
+    out, st = [], [root]
+    while st:
+        n = st.pop()
+        if n:
+            out.append(n.val)
+            st.append(n.right)       # 先放右邊，才會先處理左邊
+            st.append(n.left)
+    return out
+
+t = TreeNode(1, TreeNode(2, TreeNode(4), TreeNode(5)), TreeNode(3, TreeNode(6), TreeNode(7)))
+print(preorder(t), preorder_iter(t))   # [1, 2, 4, 5, 3, 6, 7] 兩者相同
+print(inorder(t))                      # [4, 2, 5, 1, 6, 3, 7]`]
+  ], [
+    ['（543）二元樹的直徑：任兩節點間最長路徑的邊數。', String.raw`def diameter(root):
+    best = 0
+    def depth(n):
+        nonlocal best
+        if not n:
+            return 0
+        l, r = depth(n.left), depth(n.right)
+        best = max(best, l + r)        # 經過 n 的最長路徑
+        return 1 + max(l, r)
+    depth(root)
+    return best
+
+t = TreeNode(1, TreeNode(2, TreeNode(4), TreeNode(5)), TreeNode(3))
+print(diameter(t))   # 3（4→2→1→3）`]
+  ], 'lc_dfs');
+
+  L('lc', 'bt', '8. 回溯 Backtracking：選擇 → 遞迴 → 撤銷', String.raw`
+= 要列出**所有**組合、排列、子集、或在棋盤上找所有解時，用回溯：**做一個選擇、往下遞迴、回來後撤銷這個選擇**，再試下一個。本質是對「決策樹」做 DFS。
+
+## 萬用模板
+- «def bt(path, 選擇清單):»
+- 　如果 path 完成 → «res.append(path[:])»（**一定要複製**）並 return
+- 　«for x in 選擇:» 不合法就跳過（剪枝）→ «path.append(x)» → «bt(...)» → «path.pop()»
+
+## 三大題型的差別
+| 題型 | 每層從哪裡開始選 | 能否重複使用 | 例題 |
+| 排列 | 全部（用 used 標記） | 否 | 46 |
+| 組合 / 子集 | 從 start 之後 | 否 → 下一層 i + 1 | 77、78 |
+| 可重複選的組合 | 從 start 開始 | 是 → 下一層 i | 39 組合總和 |
+
+## 剪枝讓回溯變快
+- 排序後，總和已經超過目標就 «break»。
+- 有重複元素時：«if i > start and a[i] == a[i - 1]: continue»（40、90）。
+
+! 忘記 «path[:]» 是最常見的錯誤：直接 append path，最後所有答案都會變成空串列。
+`, [
+    ['46. 全排列', String.raw`def permute(nums):
+    res, path, used = [], [], [False] * len(nums)
+    def bt():
+        if len(path) == len(nums):
+            res.append(path[:])          # 複製！
+            return
+        for i, x in enumerate(nums):
+            if used[i]:
+                continue
+            used[i] = True; path.append(x)     # 選擇
+            bt()                               # 遞迴
+            path.pop(); used[i] = False        # 撤銷
+    bt()
+    return res
+
+print(permute([1, 2, 3]))`],
+    ['78. 子集 與 39. 組合總和', String.raw`def subsets(nums):
+    res, path = [], []
+    def bt(start):
+        res.append(path[:])              # 每個節點都是一個子集
+        for i in range(start, len(nums)):
+            path.append(nums[i]); bt(i + 1); path.pop()
+    bt(0)
+    return res
+
+def combination_sum(cands, target):
+    cands.sort()
+    res, path = [], []
+    def bt(start, remain):
+        if remain == 0:
+            res.append(path[:]); return
+        for i in range(start, len(cands)):
+            if cands[i] > remain:
+                break                    # 剪枝：後面只會更大
+            path.append(cands[i]); bt(i, remain - cands[i]); path.pop()
+    bt(0, target)
+    return res
+
+print(subsets([1, 2, 3]))
+print(combination_sum([2, 3, 6, 7], 7))   # [[2, 2, 3], [7]]`]
+  ], [
+    ['（51 簡化版）N 皇后：回傳 n 皇后的解的數量。', String.raw`def n_queens(n):
+    cols, d1, d2 = set(), set(), set()
+    count = 0
+    def bt(r):
+        nonlocal count
+        if r == n:
+            count += 1; return
+        for c in range(n):
+            if c in cols or r - c in d1 or r + c in d2:
+                continue
+            cols.add(c); d1.add(r - c); d2.add(r + c)
+            bt(r + 1)
+            cols.remove(c); d1.remove(r - c); d2.remove(r + c)
+    bt(0)
+    return count
+
+print([n_queens(n) for n in range(1, 9)])   # [1, 0, 0, 2, 10, 4, 40, 92]`]
+  ], 'lc_bt');
+
+  L('lc', 'dp', '9. 動態規劃 DP：重複利用子問題的答案', String.raw`
+= 問題可以拆成**重疊的子問題**，而且大問題的最佳解由子問題的最佳解組成時，把子問題的答案存起來重複使用，避免指數級的重算。
+
+## 解 DP 的四個步驟
+1. **定義狀態**：«dp[i]» 代表什麼？（例如「爬到第 i 階的方法數」）
+2. **轉移方程**：«dp[i]» 怎麼由更小的狀態算出？
+3. **初始值**：最小的狀態是多少？
+4. **計算順序**：確保用到的狀態都已經算好。
+
+## 兩種寫法
+| 寫法 | 做法 | 優點 |
+| 由上而下（記憶化） | 遞迴 + «@cache» | 直接照定義寫，最直覺 |
+| 由下而上（表格） | 迴圈填 dp 陣列 | 沒有遞迴深度限制，可壓縮空間 |
+
+## 常見 DP 類型
+| 類型 | 狀態 | 例題 |
+| 線性 | dp[i] 只看前幾個 | 70 爬樓梯、198 打家劫舍 |
+| 背包 / 湊數 | dp[金額] | 322 零錢兌換、416 分割等和 |
+| 子序列 | dp[i] 以 i 結尾 | 300 最長遞增子序列 |
+| 雙序列 | dp[i][j] | 1143 最長共同子序列、72 編輯距離 |
+| 網格 | dp[r][c] | 62 不同路徑、64 最小路徑和 |
+
+> 判斷訊號：題目問「**最多 / 最少 / 有幾種方法 / 能不能**」，而且暴力解會一直重算同樣的東西。
+`, [
+    ['70. 爬樓梯：記憶化 vs 表格 vs 空間壓縮', String.raw`from functools import cache
+
+@cache
+def climb_memo(n):
+    if n <= 1:
+        return 1
+    return climb_memo(n - 1) + climb_memo(n - 2)
+
+def climb_table(n):
+    dp = [1, 1] + [0] * (n - 1)
+    for i in range(2, n + 1):
+        dp[i] = dp[i - 1] + dp[i - 2]     # 最後一步跨 1 階或 2 階
+    return dp[n]
+
+def climb_o1(n):
+    a, b = 1, 1
+    for _ in range(n - 1):
+        a, b = b, a + b
+    return b
+
+print(climb_memo(10), climb_table(10), climb_o1(10))   # 89 89 89`],
+    ['198 打家劫舍 與 322 零錢兌換', String.raw`def rob(houses):
+    take = skip = 0                    # 搶 / 不搶目前這間的最大值
+    for x in houses:
+        take, skip = skip + x, max(take, skip)
+    return max(take, skip)
+
+def coin_change(coins, amount):
+    INF = float("inf")
+    dp = [0] + [INF] * amount          # dp[a] = 湊出 a 元的最少硬幣數
+    for a in range(1, amount + 1):
+        for c in coins:
+            if c <= a:
+                dp[a] = min(dp[a], dp[a - c] + 1)
+    return dp[amount] if dp[amount] != INF else -1
+
+print(rob([2, 7, 9, 3, 1]))            # 12（2 + 9 + 1）
+print(coin_change([1, 2, 5], 11))      # 3（5 + 5 + 1）`],
+    ['1143. 最長共同子序列（二維 DP）', String.raw`def lcs(a, b):
+    m, n = len(a), len(b)
+    dp = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            if a[i - 1] == b[j - 1]:
+                dp[i][j] = dp[i - 1][j - 1] + 1
+            else:
+                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+    return dp[m][n]
+
+print(lcs("abcde", "ace"))   # 3`]
+  ], [
+    ['（300）最長嚴格遞增子序列的長度，先寫 O(n²) DP。', String.raw`def lis(a):
+    dp = [1] * len(a)                 # dp[i] = 以 a[i] 結尾的 LIS 長度
+    for i in range(len(a)):
+        for j in range(i):
+            if a[j] < a[i]:
+                dp[i] = max(dp[i], dp[j] + 1)
+    return max(dp, default=0)
+
+print(lis([10, 9, 2, 5, 3, 7, 101, 18]))   # 4（2, 3, 7, 101）`],
+    ['（300 進階）用二分搜尋把 LIS 降到 O(n log n)。', String.raw`import bisect
+
+def lis_fast(a):
+    tails = []                        # tails[k] = 長度 k+1 的遞增子序列的最小結尾
+    for x in a:
+        i = bisect.bisect_left(tails, x)
+        if i == len(tails):
+            tails.append(x)
+        else:
+            tails[i] = x
+    return len(tails)
+
+print(lis_fast([10, 9, 2, 5, 3, 7, 101, 18]))   # 4`]
+  ], 'lc_dp');
+
+  L('lc', 'topk', '10. Top-K 堆積：前 k 大 / 前 k 小', String.raw`
+= 要找「前 k 大」時，維護一個**大小為 k 的最小堆積**：新元素進來，堆積超過 k 個就把最小的丟掉。最後堆積裡就是最大的 k 個，**O(n log k)**，k 很小時比整個排序 O(n log n) 快，也適合資料流。
+
+## 記住方向
+| 要找 | 用 | 原因 |
+| 前 k **大** | **最小**堆積，大小 k | 堆頂是「目前第 k 大」，比它小的直接淘汰 |
+| 前 k **小** | **最大**堆積（Python 存負數） | 堆頂是「目前第 k 小」 |
+
+## Python 的 heapq
+- 只有**最小堆積**；要最大堆積就存 «-x»。
+- «heapq.heappush / heappop / heapify»、«heapq.nlargest(k, a)»、«heapq.nsmallest(k, a)»。
+- 存 tuple 可以依第一個欄位排序：«(頻率, 值)»、«(距離, x, y)»。
+
+## 例題
+| 題目 | 做法 |
+| 215 第 k 大元素 | 大小 k 的最小堆積，答案是堆頂 |
+| 347 前 k 高頻元素 | Counter + 堆積（或桶排序 O(n)） |
+| 973 最接近原點的 k 個點 | 以距離為 key |
+| 23 合併 k 個排序串列 | 堆積放每個串列目前的頭 |
+`, [
+    ['215. 陣列中第 k 大的元素', String.raw`import heapq
+
+def kth_largest(nums, k):
+    h = []
+    for x in nums:
+        heapq.heappush(h, x)
+        if len(h) > k:
+            heapq.heappop(h)       # 丟掉最小的，只留 k 個最大的
+    return h[0]                    # 堆頂 = 第 k 大
+
+print(kth_largest([5, 1, 9, 3, 7, 8], 3))    # 7
+print(heapq.nlargest(3, [5, 1, 9, 3, 7, 8])) # [9, 8, 7]`],
+    ['347 前 k 高頻 與 23 合併 k 個排序串列', String.raw`import heapq
+from collections import Counter
+
+def top_k_frequent(nums, k):
+    return [x for x, _ in Counter(nums).most_common(k)]
+
+def merge_k(lists):
+    h = [(lst[0], i, 0) for i, lst in enumerate(lists) if lst]
+    heapq.heapify(h)
+    out = []
+    while h:
+        v, i, j = heapq.heappop(h)
+        out.append(v)
+        if j + 1 < len(lists[i]):
+            heapq.heappush(h, (lists[i][j + 1], i, j + 1))
+    return out
+
+print(top_k_frequent([1, 1, 1, 2, 2, 3], 2))        # [1, 2]
+print(merge_k([[1, 4, 5], [1, 3, 4], [2, 6]]))      # [1, 1, 2, 3, 4, 4, 5, 6]`]
+  ], [
+    ['（973）找出最接近原點的 k 個點。', String.raw`import heapq
+
+def k_closest(points, k):
+    return heapq.nsmallest(k, points, key=lambda p: p[0] ** 2 + p[1] ** 2)
+
+print(k_closest([[3, 3], [5, -1], [-2, 4]], 2))   # [[3, 3], [-2, 4]]`]
+  ], 'lc_topk');
+
+  L('lc', 'pre', '11. 前綴和 Prefix Sum：區間和一步算出', String.raw`
+= 先算 «pre[i] = a[0] + … + a[i-1]»，之後任何區間和 «sum(a[l..r]) = pre[r+1] − pre[l]» 都是 **O(1)**。搭配雜湊表，可以解「和為 k 的子陣列個數」這類滑動窗口處理不了（有負數）的題目。
+
+## 兩個核心公式
+- 區間和：«pre[r + 1] - pre[l]»
+- 和為 k 的子陣列：走到目前前綴和 s 時，問「**之前有幾個前綴和等於 s − k？**」
+
+## 延伸
+| 變形 | 例題 |
+| 二維前綴和（矩形區域和） | 304 |
+| 前綴和 + 雜湊計數 | 560、974（餘數） |
+| 前綴積（除了自己的乘積） | 238 |
+| 差分陣列（區間加值） | 1094、370 |
+
+! 雜湊表要先放 «{0: 1}»：代表「從開頭開始」的子陣列。
+`, [
+    ['303. 區間和查詢', String.raw`from itertools import accumulate
+
+a = [3, 1, 4, 1, 5, 9]
+pre = [0] + list(accumulate(a))        # [0, 3, 4, 8, 9, 14, 23]
+def range_sum(l, r):
+    return pre[r + 1] - pre[l]
+print(pre)
+print(range_sum(1, 3), sum(a[1:4]))   # 6 6`],
+    ['560. 和為 k 的子陣列個數（可有負數）', String.raw`from collections import defaultdict
+
+def subarray_sum(nums, k):
+    cnt = defaultdict(int)
+    cnt[0] = 1                         # 空前綴
+    s = ans = 0
+    for x in nums:
+        s += x
+        ans += cnt[s - k]              # 之前有幾個前綴和 = s - k
+        cnt[s] += 1
+    return ans
+
+print(subarray_sum([1, 1, 1], 2))            # 2
+print(subarray_sum([3, 4, 7, 2, -3, 1, 4, 2], 7))   # 4`]
+  ], [
+    ['（238）回傳陣列：每個位置是「除了自己以外所有數的乘積」，不能用除法。', String.raw`def product_except_self(a):
+    n = len(a)
+    out = [1] * n
+    left = 1
+    for i in range(n):
+        out[i] = left; left *= a[i]
+    right = 1
+    for i in range(n - 1, -1, -1):
+        out[i] *= right; right *= a[i]
+    return out
+
+print(product_except_self([1, 2, 3, 4]))   # [24, 12, 8, 6]`]
+  ], 'lc_pre');
+
+  L('lc', 'mono', '12. 單調堆疊 Monotonic Stack：下一個更大的元素', String.raw`
+= 堆疊裡保持**單調遞減**（或遞增）。新元素進來時，把所有比它小的元素彈出——**對那些被彈出的元素來說，新元素就是它們「右邊第一個更大的數」**。每個元素進出堆疊各一次，**O(n)**。
+
+## 模板（下一個更大元素）
+- «ans = [-1] * n; st = []»（存索引）
+- «for i, x in enumerate(a):» «while st and a[st[-1]] < x:» «j = st.pop(); ans[j] = i»（或 x）
+- «st.append(i)»
+
+## 方向對照
+| 要找 | 堆疊維持 | 比較 |
+| 右邊第一個更大 | 遞減 | 彈出比 x 小的 |
+| 右邊第一個更小 | 遞增 | 彈出比 x 大的 |
+| 左邊第一個更大 / 更小 | 同上 | 從右往左掃，或彈完後看堆疊頂 |
+
+## 例題
+- 739 每日溫度：等幾天會變暖 = 索引差。
+- 496 下一個更大元素 I。
+- 84 柱狀圖中最大矩形：找左右第一個更矮的柱子（hard，但模板一樣）。
+- 42 接雨水：單調堆疊或雙指標。
+`, [
+    ['739. 每日溫度', String.raw`def daily_temperatures(t):
+    ans = [0] * len(t)
+    st = []                                  # 存索引，溫度由下往上遞減
+    for i, x in enumerate(t):
+        while st and t[st[-1]] < x:
+            j = st.pop()
+            ans[j] = i - j                   # 第 i 天是 j 之後第一個更暖的
+        st.append(i)
+    return ans
+
+print(daily_temperatures([73, 74, 75, 71, 69, 72, 76, 73]))
+# [1, 1, 4, 2, 1, 1, 0, 0]`],
+    ['84. 柱狀圖中最大的矩形', String.raw`def largest_rectangle(h):
+    h = h + [0]                              # 哨兵：最後把堆疊清空
+    st, best = [], 0
+    for i, x in enumerate(h):
+        while st and h[st[-1]] >= x:
+            height = h[st.pop()]
+            left = st[-1] + 1 if st else 0   # 左邊第一個更矮的下一格
+            best = max(best, height * (i - left))
+        st.append(i)
+    return best
+
+print(largest_rectangle([2, 1, 5, 6, 2, 3]))   # 10`]
+  ], [
+    ['（503）循環陣列的下一個更大元素：陣列尾巴接回開頭。', String.raw`def next_greater_circular(a):
+    n = len(a)
+    ans, st = [-1] * n, []
+    for i in range(2 * n):                   # 繞兩圈
+        x = a[i % n]
+        while st and a[st[-1]] < x:
+            ans[st.pop()] = x
+        if i < n:
+            st.append(i)
+    return ans
+
+print(next_greater_circular([1, 2, 1]))   # [2, -1, 2]`]
+  ], 'lc_mono');
+
+  L('lc', 'intv', '13. 區間 Intervals：排序後合併', String.raw`
+= 區間題幾乎都是**先依起點排序**，然後一個一個看：和前一個重疊就合併，不重疊就開新的。排序 O(n log n) 之後只要掃一遍。
+
+## 兩個區間何時重疊
+排序後，目前區間 «[s, e]» 和上一個合併好的 «[ps, pe]»：«s <= pe» 就重疊，合併成 «[ps, max(pe, e)]»。
+
+## 題型
+| 題目 | 做法 |
+| 56 合併區間 | 依起點排序，重疊就延長終點 |
+| 57 插入區間 | 左邊不重疊的、重疊的合併、右邊不重疊的 |
+| 435 移除最少區間使其不重疊 | **依終點排序**，貪婪地保留結束最早的 |
+| 252 / 253 會議室 | 依起點排序；需要幾間房 → 堆積存結束時間，或掃描線 |
+
+> 依「終點」排序的貪婪法是經典：每次選結束最早的，留給後面的空間最多。
+`, [
+    ['56. 合併區間', String.raw`def merge(intervals):
+    intervals.sort(key=lambda x: x[0])
+    out = []
+    for s, e in intervals:
+        if out and s <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], e)     # 重疊：延長
+        else:
+            out.append([s, e])                  # 不重疊：開新的
+    return out
+
+print(merge([[1, 3], [8, 10], [2, 6], [15, 18], [9, 12]]))
+# [[1, 6], [8, 12], [15, 18]]`],
+    ['435 移除最少區間 與 253 會議室數量', String.raw`import heapq
+
+def erase_overlap(iv):
+    iv.sort(key=lambda x: x[1])                 # 依結束時間排序
+    end, keep = float("-inf"), 0
+    for s, e in iv:
+        if s >= end:
+            keep += 1; end = e
+    return len(iv) - keep
+
+def min_rooms(iv):
+    iv.sort()
+    ends = []                                   # 正在使用的會議室的結束時間
+    for s, e in iv:
+        if ends and ends[0] <= s:
+            heapq.heappop(ends)                 # 有會議室空出來了
+        heapq.heappush(ends, e)
+    return len(ends)
+
+print(erase_overlap([[1, 2], [2, 3], [3, 4], [1, 3]]))   # 1
+print(min_rooms([[0, 30], [5, 10], [15, 20]]))           # 2`]
+  ], [
+    ['（57）在已排序且不重疊的區間清單中插入一個新區間並合併。', String.raw`def insert(iv, new):
+    s, e = new
+    left = [x for x in iv if x[1] < s]
+    right = [x for x in iv if x[0] > e]
+    mid = [x for x in iv if not (x[1] < s or x[0] > e)]
+    if mid:
+        s = min(s, mid[0][0]); e = max(e, mid[-1][1])
+    return left + [[s, e]] + right
+
+print(insert([[1, 2], [3, 5], [6, 7], [8, 10], [12, 16]], [4, 8]))
+# [[1, 2], [3, 10], [12, 16]]`]
+  ], 'lc_intv');
+
+  L('lc', 'topo', '14. 拓撲排序 Topological Sort：處理依賴順序', String.raw`
+= 有向無環圖（DAG）中，把節點排成「**每條邊都從前面指向後面**」的順序，例如先修課程、編譯順序、IC 流程的步驟相依。常用 **Kahn 演算法（BFS）**。
+
+## Kahn 演算法
+1. 計算每個節點的**入度**（有幾條邊指向它）。
+2. 把入度為 0 的節點放進佇列（沒有前置條件，可以先做）。
+3. 取出一個節點加入結果，把它指向的節點入度減 1；變成 0 就加入佇列。
+4. 結果的節點數 < 總數 → **有環**，不可能完成。
+
+## 例題
+| 題目 | 問的是 |
+| 207 課程表 | 能不能修完（有沒有環） |
+| 210 課程表 II | 給出一種修課順序 |
+| 269 外星文字典 | 從字詞順序推出字母順序 |
+
+> 也可以用 DFS 後序：走完一個節點的所有後繼才把它加入結果，最後反轉。用三種顏色（未訪、訪問中、完成）偵測環。
+`, [
+    ['207 / 210. 課程表（Kahn）', String.raw`from collections import deque, defaultdict
+
+def find_order(n, prereq):
+    g = defaultdict(list)
+    indeg = [0] * n
+    for course, pre in prereq:          # 先修 pre 才能修 course
+        g[pre].append(course)
+        indeg[course] += 1
+    q = deque(i for i in range(n) if indeg[i] == 0)
+    order = []
+    while q:
+        u = q.popleft()
+        order.append(u)
+        for v in g[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                q.append(v)
+    return order if len(order) == n else []    # 空 = 有環
+
+print(find_order(4, [[1, 0], [2, 0], [3, 1], [3, 2]]))   # [0, 1, 2, 3]
+print(find_order(2, [[0, 1], [1, 0]]))                   # []（有環）`],
+    ['IC 流程的相依順序', String.raw`from graphlib import TopologicalSorter   # Python 3.9+ 內建
+
+deps = {
+    "synthesis": {"rtl_lint"},
+    "dft_insert": {"synthesis"},
+    "sta": {"synthesis"},
+    "place_route": {"dft_insert"},
+    "signoff_sta": {"place_route", "sta"},
+}
+print(list(TopologicalSorter(deps).static_order()))`]
+  ], [
+    ['（207）用 DFS 三色標記判斷課程能否全部修完。', String.raw`def can_finish(n, prereq):
+    g = [[] for _ in range(n)]
+    for c, p in prereq:
+        g[p].append(c)
+    state = [0] * n                    # 0 未訪、1 訪問中、2 完成
+    def dfs(u):
+        if state[u] == 1: return False # 回到訪問中的節點 → 有環
+        if state[u] == 2: return True
+        state[u] = 1
+        if not all(dfs(v) for v in g[u]): return False
+        state[u] = 2
+        return True
+    return all(dfs(i) for i in range(n))
+
+print(can_finish(2, [[1, 0]]), can_finish(2, [[1, 0], [0, 1]]))   # True False`]
+  ], 'lc_topo');
+})();
+// ================= Python 頁：深色霓虹主題 + 資料結構 / LeetCode 動畫看板 =================
+(() => {
+  const V = window.PYVIZ = window.PYVIZ || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const C = { g: '#4ade80', o: '#fb923c', y: '#fbbf24', b: '#60a5fa', p: '#a78bfa', t: '#2dd4bf', k: '#f472b6', r: '#f87171', c: '#22d3ee' };
+
+  // ---------- 小型 Python 上色（看板用） ----------
+  const KW = /^(if|else|elif|while|for|in|return|def|not|and|or|True|False|None|import|from|lambda|class)$/;
+  function hl(code) {
+    return code.split('\n').map(line => {
+      let out = '', last = 0, m; const re = /(#.*$)|("[^"]*"|'[^']*')|(\b\d+\b)|(\.[A-Za-z_]\w*(?=\())|([A-Za-z_]\w*(?=\())|([A-Za-z_]\w*)/g;
+      while ((m = re.exec(line))) {
+        out += esc(line.slice(last, m.index)); last = re.lastIndex; const t = esc(m[0]);
+        if (m[1]) out += `<i class="vc">${t}</i>`; else if (m[2] || m[3]) out += `<i class="vs">${t}</i>`;
+        else if (m[4]) out += '.' + `<i class="vf">${t.slice(1)}</i>`; else if (m[5]) out += KW.test(m[5]) ? `<i class="vk">${t}</i>` : `<i class="vf">${t}</i>`;
+        else out += KW.test(m[6]) ? `<i class="vk">${t}</i>` : t;
+      }
+      return out + esc(line.slice(last));
+    }).join('\n');
+  }
+
+  // ---------- 繪圖小工具 ----------
+  const bx = (v, c = '') => `<span class="vb ${c}">${esc(v)}</span>`;
+  function arr(a, o = {}) {
+    return '<div class="varr">' + a.map((v, i) => `<div class="vcl"><div class="vtp">${o.top?.[i] ?? ''}</div>${bx(v, o.cls?.[i] || '')}<div class="vbt">${o.idx ? i : (o.bot?.[i] ?? '')}</div></div>`).join('') + '</div>';
+  }
+  const cap = (s, c = 'o') => `<div class="vcap" style="color:${C[c] || c}">${s}</div>`;
+  const wrap = (...a) => `<div class="vfr">${a.join('')}</div>`;
+  function svgG(nodes, edges, w, h, cls = {}, ecls = {}, opt = {}) {
+    const P = Object.fromEntries(nodes.map(n => [n.id, n]));
+    let s = `<svg class="vsvg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">`;
+    if (opt.defs) s += opt.defs;
+    edges.forEach(([a, b]) => { const A = P[a], B = P[b]; s += `<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" class="ve ${ecls[a + '-' + b] || ecls[b + '-' + a] || ''}"${opt.arrow ? ` marker-end="url(#${opt.arrow})"` : ''}/>`; });
+    if (opt.extra) s += opt.extra;
+    nodes.forEach(n => { s += `<g class="vn ${cls[n.id] || ''}"><circle cx="${n.x}" cy="${n.y}" r="${opt.r || 11}"/><text x="${n.x}" y="${n.y + 3.5}">${esc(n.label ?? n.id)}</text>${n.tag ? `<text class="vtag" x="${n.x}" y="${n.y - 15}">${esc(n.tag)}</text>` : ''}</g>`; });
+    return s + '</svg>';
+  }
+  const TP = [[100, 14], [56, 46], [144, 46], [32, 80], [80, 80], [120, 80], [168, 80]];   // 7 節點完全二元樹座標
+  const treeEdges = n => Array.from({ length: n }, (_, i) => i).filter(i => i > 0).map(i => [(i - 1) >> 1, i]);
+  const F = (html, hold = 1) => [html, hold];
+
+  // ================= 8 種資料結構 =================
+  const DS = {};
+  DS.array = () => { const a = [4, 8, 15, 16, 23, 42]; return [1, 3, 5, 0, 4, 2].map(i => F(wrap(arr(a, { idx: 1, top: { [i]: `a[${i}]▼` }, cls: { [i]: 'g' } }), cap(`x = a[${i}] → ${a[i]}　直接跳到索引`)), 2)); };
+  DS.linked = () => {
+    const v = [3, 7, 1, 9], fr = [];
+    const draw = (cls, c) => wrap(`<div class="vrow"><span class="vlab">head</span>${v.map((x, i) => bx(x, cls[i] || '')).join('<span class="var">→</span>')}<span class="var">→</span><span class="vnone">None</span></div>`, c);
+    [9, 5].forEach(t => {
+      for (let k = 0; k < v.length; k++) {
+        const cls = {}; for (let j = 0; j < k; j++) cls[j] = 'dim'; cls[k] = v[k] === t ? 'g' : 'o';
+        fr.push(F(draw(cls, cap(`search ${t} · step ${k + 1}`)), 1));
+        if (v[k] === t) { fr.push(F(draw(cls, cap(`找到 ${t} ✓ 走了 ${k + 1} 步`, 'g')), 2)); break; }
+        if (k === v.length - 1) fr.push(F(draw(Object.fromEntries(v.map((_, j) => [j, 'dim'])), cap(`走到 None：找不到 ${t}`, 'r')), 2));
+      }
+    });
+    return fr;
+  };
+  DS.hash = () => {
+    const base = ['ana:25', '', 'bob:31', ''];
+    const draw = (key, hs, b, slot, c) => wrap(`<div class="vrow"><span class="vb g">"${key}"</span><span class="var">→</span><span class="vb vhash ${hs ? 'o' : ''}">hash</span><span class="var">→</span><div class="vbk">${slot.map((s, i) => `<div><em>${i}</em>${bx(s || ' ', i === b ? (hs === 2 ? 'g' : 'o') : '')}</div>`).join('')}</div></div>`, c);
+    return [F(draw('kim', 0, -1, base, cap('put "kim": 先算 hash')), 1), F(draw('kim', 1, 3, base, cap('hash("kim") % 4 = 3 → bucket 3')), 1),
+      F(draw('kim', 2, 3, ['ana:25', '', 'bob:31', 'kim:19'], cap('放進 bucket 3，不用掃描 ✓', 'g')), 2),
+      F(draw('bob', 1, 2, ['ana:25', '', 'bob:31', 'kim:19'], cap('get "bob" → bucket 2')), 1), F(draw('bob', 2, 2, ['ana:25', '', 'bob:31', 'kim:19'], cap('→ 31 平均 O(1) ✓', 'g')), 2)];
+  };
+  DS.stack = () => {
+    const ops = [['push', 5], ['push', 8], ['push', 2], ['pop'], ['push', 6], ['pop'], ['pop']]; let st = [], fr = [];
+    const draw = (hl, c) => wrap(`<div class="vrow"><div class="vstk">${[0, 1, 2, 3].map(i => st[i] === undefined ? '<span class="vb ghost"> </span>' : bx(st[i], i === st.length - 1 ? hl : '')).reverse().join('')}</div><span class="vlab">← top</span></div>`, c);
+    fr.push(F(draw('', cap('stack = []')), 1));
+    ops.forEach(([o, x]) => { if (o === 'push') { st.push(x); fr.push(F(draw('g', cap(`append(${x})`, 'g')), 1)); } else { fr.push(F(draw('o', cap(`pop() → ${st[st.length - 1]}　LIFO`)), 1)); st.pop(); } });
+    return fr;
+  };
+  DS.queue = () => {
+    let q = [2, 9]; const fr = [];
+    const draw = (cls, c) => wrap(`<div class="vrow"><span class="vlab">front</span><div class="vq">${q.map((x, i) => bx(x, cls[i] || '')).join('')}</div><span class="vlab">back</span></div>`, c);
+    fr.push(F(draw({}, cap('q = deque([2, 9])')), 1));
+    [['in', 4], ['out'], ['in', 6], ['out'], ['in', 3]].forEach(([o, x]) => {
+      if (o === 'in') { q.push(x); fr.push(F(draw({ [q.length - 1]: 'g' }, cap(`append(${x}) → back`, 'g')), 1)); }
+      else { fr.push(F(draw({ 0: 'o' }, cap(`popleft() → ${q[0]}　FIFO`)), 1)); q.shift(); }
+    });
+    return fr;
+  };
+  function heapFrames(start, pushV) {
+    const h = start.slice(), fr = [];
+    const draw = (cls, c, ec = {}) => wrap(svgG(h.map((v, i) => ({ id: i, x: TP[i][0], y: TP[i][1], label: v })), treeEdges(h.length), 200, 94, cls, ec), `<div class="vmono">h = [${h.join(', ')}]</div>`, c);
+    fr.push(F(draw({}, cap('heappush(h, ' + pushV + ')')), 1));
+    h.push(pushV); let i = h.length - 1;
+    fr.push(F(draw({ [i]: 'o' }, cap('放到最後，準備 sift up')), 1));
+    while (i > 0) { const p = (i - 1) >> 1; if (h[p] <= h[i]) break; [h[p], h[i]] = [h[i], h[p]]; fr.push(F(draw({ [p]: 'o', [i]: 'y' }, cap(`比父節點小 → 交換`), { [p + '-' + i]: 'hl' }), 1)); i = p; }
+    fr.push(F(draw({ 0: 'g' }, cap(`堆頂 h[0] = ${h[0]} 是最小值 ✓`, 'g')), 2));
+    const top = h[0]; h[0] = h.pop(); i = 0;
+    fr.push(F(draw({ 0: 'o' }, cap(`heappop → ${top}，最後一個搬到堆頂`)), 1));
+    for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l] < h[m]) m = l; if (r < h.length && h[r] < h[m]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; fr.push(F(draw({ [i]: 'y', [m]: 'o' }, cap('sift down：和較小的子節點交換'), { [i + '-' + m]: 'hl' }), 1)); i = m; }
+    fr.push(F(draw({ 0: 'g' }, cap('恢復堆積性質 ✓', 'g')), 2));
+    return fr;
+  }
+  DS.heap = () => heapFrames([1, 3, 2, 7, 4, 5], 0);
+  DS.bst = () => {
+    const vals = [8, 4, 12, 2, 6, 10, 14], fr = [];
+    const draw = (cls, ec, c) => wrap(svgG(vals.map((v, i) => ({ id: i, x: TP[i][0], y: TP[i][1], label: v })), treeEdges(7), 200, 94, cls, ec), c);
+    [14, 6, 11].forEach(t => {
+      let i = 0; const cls = {}, ec = {};
+      while (i < 7) {
+        cls[i] = vals[i] === t ? 'g' : 'o';
+        if (vals[i] === t) { fr.push(F(draw({ ...cls }, { ...ec }, cap(`found ${t} ✓`, 'g')), 2)); break; }
+        const nx = t < vals[i] ? 2 * i + 1 : 2 * i + 2;
+        fr.push(F(draw({ ...cls }, { ...ec }, cap(`${t} ${t < vals[i] ? '<' : '>'} ${vals[i]} → 往${t < vals[i] ? '左' : '右'}`)), 1));
+        cls[i] = 'y'; if (nx >= 7) { fr.push(F(draw({ ...cls }, { ...ec }, cap(`走到空節點：沒有 ${t}`, 'r')), 2)); break; }
+        ec[i + '-' + nx] = 'hl'; i = nx;
+      }
+    });
+    return fr;
+  };
+  const GN = [{ id: 'A', x: 18, y: 48 }, { id: 'B', x: 72, y: 14 }, { id: 'C', x: 72, y: 82 }, { id: 'D', x: 132, y: 14 }, { id: 'E', x: 132, y: 82 }, { id: 'F', x: 186, y: 48 }];
+  const GE = [['A', 'B'], ['A', 'C'], ['B', 'D'], ['B', 'E'], ['C', 'E'], ['D', 'F'], ['E', 'F']];
+  function graphBFS(start) {
+    const adj = {}; GN.forEach(n => (adj[n.id] = [])); GE.forEach(([a, b]) => { adj[a].push(b); adj[b].push(a); });
+    const seen = new Set([start]), q = [start], done = new Set(), ec = {}, fr = [];
+    const draw = (cur, c) => { const cls = {}; seen.forEach(x => (cls[x] = 'o')); done.forEach(x => (cls[x] = 'g')); if (cur) cls[cur] = 'y'; return wrap(svgG(GN, GE, 204, 96, cls, ec), c); };
+    fr.push(F(draw(null, cap(`bfs(g, start="${start}")　queue = [${start}]`)), 1));
+    while (q.length) {
+      const u = q.shift();
+      adj[u].forEach(v => { if (!seen.has(v)) { seen.add(v); q.push(v); ec[u + '-' + v] = 'hl'; } });
+      done.add(u); fr.push(F(draw(u, cap(`visit ${u}　queue = [${q.join(', ')}]`)), 1));
+    }
+    fr.push(F(draw(null, cap('全部走訪完成 O(V + E) ✓', 'g')), 2));
+    return fr;
+  }
+  DS.graph = () => graphBFS('A');
+
+  const DSROWS = [
+    ['array', '1. Array 陣列', 'a = [4, 8, 15, 16, 23, 42]\nx = a[3]   # 16', 'O(1)', '依索引存取'],
+    ['linked', '2. Linked List 鏈結串列', 'node = head\nwhile node: node = node.next', 'O(n)', '搜尋 · 頭部插入 O(1)'],
+    ['hash', '3. Hash Map 雜湊表', 'ages["bob"] = 31\nprint(ages["bob"])   # 31', 'O(1)', '平均 get / put'],
+    ['stack', '4. Stack 堆疊', 'stack.append(x)\ntop = stack.pop()   # LIFO', 'O(1)', 'push / pop'],
+    ['queue', '5. Queue 佇列', 'q = deque(); q.append(x)\nfirst = q.popleft()   # FIFO', 'O(1)', 'enqueue / dequeue'],
+    ['heap', '6. Heap 堆積', 'heapq.heappush(h, x)\nsmallest = heapq.heappop(h)', 'O(log n)', 'push / pop · peek O(1)'],
+    ['bst', '7. Tree (BST) 二元搜尋樹', 'if x < node.val: node = node.left\nelse: node = node.right', 'O(log n)', '搜尋（平衡時）'],
+    ['graph', '8. Graph 圖', 'g = {"A": ["B", "C"], ...}\nbfs(g, start="A")', 'O(V + E)', 'BFS / DFS 走訪全部'],
+  ];
+
+  // ================= LeetCode 模式 =================
+  const LC = {};
+  LC.tp = () => {
+    const a = [1, 3, 4, 6, 8, 11], t = 10, fr = []; let l = 0, r = a.length - 1;
+    while (l < r) {
+      const s = a[l] + a[r], cls = {}; for (let i = 0; i < a.length; i++) if (i < l || i > r) cls[i] = 'dim'; cls[l] = cls[r] = s === t ? 'g' : 'o';
+      const msg = s === t ? `${a[l]} + ${a[r]} == ${t} ✓` : s < t ? `${a[l]} + ${a[r]} = ${s} < ${t} → l += 1` : `${a[l]} + ${a[r]} = ${s} > ${t} → r -= 1`;
+      fr.push(F(wrap(arr(a, { cls, bot: { [l]: '▲L', [r]: '▲R' } }), cap(msg, s === t ? 'g' : 'o')), s === t ? 2 : 1));
+      if (s === t) break; if (s < t) l++; else r--;
+    }
+    return fr;
+  };
+  LC.sw = () => {
+    const a = [2, 1, 5, 1, 3, 2], k = 3, fr = []; let best = -1;
+    for (let i = 0; i + k <= a.length; i++) {
+      const s = a.slice(i, i + k).reduce((x, y) => x + y, 0); best = Math.max(best, s);
+      const cls = {}; for (let j = i; j < i + k; j++) cls[j] = 'w';
+      fr.push(F(wrap(arr(a, { cls, bot: { [i + 1]: 'window' } }), cap(`k=${k} sum=${s} best=${best}`, 'p')), 1));
+    }
+    let bi = 0, bs = -1; for (let i = 0; i + k <= a.length; i++) { const s = a.slice(i, i + k).reduce((x, y) => x + y, 0); if (s > bs) { bs = s; bi = i; } }
+    const cls = {}; for (let j = bi; j < bi + k; j++) cls[j] = 'g';
+    fr.push(F(wrap(arr(a, { cls }), cap(`最佳窗口 [${a.slice(bi, bi + k).join(', ')}] = ${bs} ✓`, 'g')), 2));
+    return fr;
+  };
+  LC.fs = () => {
+    const nx = i => (i < 5 ? i + 1 : 2), fr = [];
+    const draw = (s, f, meet) => {
+      const nodes = [0, 1, 2, 3, 4, 5].map(i => ({ id: i, x: 16 + i * 34, y: 36, tag: [s === i ? 'S' : '', f === i ? 'F' : ''].filter(Boolean).join('') }));
+      const cls = {}; cls[s] = meet ? 'g' : 'o'; if (!meet) cls[f] = 'y';
+      const extra = '<path d="M 186 47 C 170 80, 84 80, 84 47" class="ve vdash" marker-end="url(#varw)"/>';
+      const defs = '<defs><marker id="varw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6b7a"/></marker></defs>';
+      return svgG(nodes, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]], 204, 84, cls, {}, { extra, defs, r: 10 });
+    };
+    let s = 0, f = 0; fr.push(F(wrap(draw(s, f), cap('slow = fast = head')), 1));
+    for (let k = 0; k < 10; k++) {
+      s = nx(s); f = nx(nx(f));
+      if (s === f) { fr.push(F(wrap(draw(s, f, 1), cap(`slow == fast（節點 ${s}）→ 有環 ✓`, 'g')), 2)); break; }
+      fr.push(F(wrap(draw(s, f), cap(`slow → ${s}（1 步）　fast → ${f}（2 步）`, 't')), 1));
+    }
+    return fr;
+  };
+  LC.bs = () => {
+    const a = [2, 5, 8, 12, 16, 23, 38, 56], t = 23, fr = []; let lo = 0, hi = a.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1, cls = {}; for (let i = 0; i < a.length; i++) if (i < lo || i >= hi) cls[i] = 'dim'; cls[mid] = a[mid] === t ? 'g' : 'o';
+      fr.push(F(wrap(arr(a, { cls, bot: { [mid]: '▲mid' } }), cap(`lo=${lo} hi=${hi} mid=${mid}　a[mid]=${a[mid]} ${a[mid] >= t ? '≥' : '<'} ${t} → ${a[mid] >= t ? 'hi = mid' : 'lo = mid + 1'}`, 'k')), 1));
+      if (a[mid] >= t) hi = mid; else lo = mid + 1;
+    }
+    const cls = {}; a.forEach((_, i) => { if (i !== lo) cls[i] = 'dim'; }); cls[lo] = 'g';
+    fr.push(F(wrap(arr(a, { cls, bot: { [lo]: '▲' } }), cap(`找到 ${t} 在 index ${lo}，只看了 3 次 ✓`, 'g')), 2));
+    return fr;
+  };
+  LC.hm = () => {
+    const a = [3, 8, 2, 7], t = 9, seen = {}, fr = [];
+    const draw = (i, c, g) => wrap(`<div class="vrow">${arr(a, { cls: { [i]: g ? 'g' : 'o' }, idx: 1 }).replace('varr', 'varr vsm')}<div class="vseen"><span class="vlab">seen</span>${Object.keys(seen).length ? Object.entries(seen).map(([k, v]) => bx(k + ':' + v, g && +k === t - a[i] ? 'g' : '')).join('') : '<span class="vlab">{ }</span>'}</div></div>`, c);
+    for (let i = 0; i < a.length; i++) {
+      const need = t - a[i];
+      if (need in seen) { fr.push(F(draw(i, cap(`x=${a[i]} need ${need} → 在 seen 裡 ✓ 答案 [${seen[need]}, ${i}]`, 'g'), 1), 2)); break; }
+      fr.push(F(draw(i, cap(`x=${a[i]} need ${need} → 沒看過，seen[${a[i]}] = ${i}`, 'o')), 1)); seen[a[i]] = i;
+    }
+    return fr;
+  };
+  function treeOrder(order, label, color) {
+    const fr = [], vis = [];
+    const draw = (cur, c) => { const cls = {}; vis.forEach(i => (cls[i] = 'v' + color)); if (cur != null) cls[cur] = 'y'; return wrap(svgG(TP.map((p, i) => ({ id: i, x: p[0], y: p[1], label: i + 1 })), treeEdges(7), 200, 94, cls), c); };
+    fr.push(F(draw(null, cap(label[0], color)), 1));
+    order.forEach((n, k) => { fr.push(F(draw(n, cap(label[1](n, k), color)), 1)); vis.push(n); });
+    fr.push(F(draw(null, cap(label[2], 'g')), 2));
+    return fr;
+  }
+  LC.bfs = () => treeOrder([0, 1, 2, 3, 4, 5, 6], ['q = deque([root])', (n, k) => `第 ${n === 0 ? 0 : n < 3 ? 1 : 2} 層 · popleft → ${n + 1}`, '層序：1 | 2 3 | 4 5 6 7 ✓'], 'o');
+  LC.dfs = () => treeOrder([0, 1, 3, 4, 2, 5, 6], ['dfs(root)', (n, k) => `走到 ${n + 1}，${n >= 3 ? '葉子 → 回頭' : '繼續往左下'}`, '前序：1 2 4 5 3 6 7 ✓'], 'k');
+  LC.bt = () => {
+    const fr = [], path = [], res = [], nums = [1, 2, 3];
+    const draw = (c, hlLast) => wrap(`<div class="vrow"><span class="vlab">path</span>${[0, 1, 2].map(i => path[i] === undefined ? '<span class="vb ghost"> </span>' : bx(path[i], i === path.length - 1 && hlLast ? hlLast : 'g')).join('')}</div><div class="vres">${res.map(r => `<span>[${r.join(',')}]</span>`).join('')}</div>`, c);
+    const go = () => {
+      if (path.length === 3) { res.push(path.slice()); fr.push(F(draw(cap(`[${path.join(',')}] ✓ 加入答案`, 'g')), 1)); return; }
+      for (const x of nums) {
+        if (path.includes(x)) continue;
+        path.push(x); fr.push(F(draw(cap(`choose ${x} → path.append(${x})`, 'g'), 'o'), 1));
+        go();
+        const u = path.pop(); fr.push(F(draw(cap(`undo ${u} ↩ path.pop()`, 'y')), 1));
+      }
+    };
+    go(); fr.push(F(draw(cap(`共 ${res.length} 種排列 ✓`, 'g')), 2));
+    return fr;
+  };
+  LC.dp = () => {
+    const n = 8, dp = [1, 1], fr = [];
+    const draw = (i, c) => wrap(arr(Array.from({ length: n }, (_, k) => k <= i ? dp[k] : ''), { idx: 1, cls: Object.fromEntries(Array.from({ length: n }, (_, k) => [k, k === i ? 'g' : (k === i - 1 || k === i - 2) ? 'b' : k < i ? 'f' : 'ghost'])) }), c);
+    fr.push(F(draw(1, cap('dp[0] = dp[1] = 1', 'b')), 1));
+    for (let i = 2; i < n; i++) { dp[i] = dp[i - 1] + dp[i - 2]; fr.push(F(draw(i, cap(`dp[${i}] = ${dp[i - 1]} + ${dp[i - 2]} = ${dp[i]}　重用小問題的答案`, 'b')), 1)); }
+    fr.push(F(draw(n - 1, cap('爬 7 階共 21 種走法 ✓', 'g')), 2));
+    return fr;
+  };
+  LC.topk = () => {
+    const s = [5, 1, 9, 3, 7, 8], k = 3, h = [], fr = [];
+    const draw = (i, c, popped) => wrap(`<div class="vrow"><span class="vlab">stream</span>${s.map((x, j) => bx(x, j === i ? 'o' : j < i ? 'dim' : '')).join('')}</div><div class="vrow"><span class="vlab">heap k=${k}</span>${h.slice().sort((a, b) => a - b).map((x, j) => bx(x, j === 0 ? 'r' : '')).join('')}${popped != null ? `<span class="vlab" style="color:${C.r}">pop ${popped} ✗</span>` : ''}</div>`, c);
+    s.forEach((x, i) => {
+      h.push(x); h.sort((a, b) => a - b);
+      if (h.length > k) { fr.push(F(draw(i, cap(`push ${x}：超過 k 個`, 'o')), 1)); const p = h.shift(); fr.push(F(draw(i, cap(`heappop → 丟掉最小的 ${p}`, 'r'), p), 1)); }
+      else fr.push(F(draw(i, cap(`push ${x}`, 'o')), 1));
+    });
+    fr.push(F(draw(s.length, cap(`前 ${k} 大 = [${h.slice().sort((a, b) => b - a).join(', ')}] ✓　堆頂 ${h[0]} 是第 ${k} 大`, 'g')), 2));
+    return fr;
+  };
+  LC.pre = () => {
+    const a = [3, 1, 4, 1, 5, 9], pre = [0], fr = [];
+    const draw = (cA, cP, c) => wrap(`<div class="vrow"><span class="vlab">a</span>${arr(a, { cls: cA, idx: 1 })}</div><div class="vrow"><span class="vlab">pre</span>${arr(Array.from({ length: 7 }, (_, i) => pre[i] ?? ''), { cls: cP, idx: 1 })}</div>`, c);
+    fr.push(F(draw({}, { 0: 'b' }, cap('pre[0] = 0', 'b')), 1));
+    a.forEach((x, i) => { pre.push(pre[i] + x); fr.push(F(draw({ [i]: 'o' }, { [i]: 'b', [i + 1]: 'g' }, cap(`pre[${i + 1}] = pre[${i}] + a[${i}] = ${pre[i + 1]}`, 'b')), 1)); });
+    fr.push(F(draw({ 1: 'g', 2: 'g', 3: 'g' }, { 4: 'o', 1: 'o' }, cap('sum(a[1..3]) = pre[4] − pre[1] = 9 − 3 = 6　O(1) ✓', 'g')), 3));
+    return fr;
+  };
+  LC.mono = () => {
+    const t = [73, 74, 75, 71, 69, 72, 76, 73], ans = Array(t.length).fill(''), st = [], fr = [];
+    const draw = (i, c) => wrap(`<div class="vrow"><span class="vlab">temp</span>${arr(t, { cls: Object.fromEntries([[i, 'o'], ...st.map(j => [j, 'b'])]), idx: 1 }).replace('varr', 'varr vsm')}</div><div class="vrow"><span class="vlab">stack</span>${st.length ? st.map(j => bx(t[j], 'b')).join('') : '<span class="vlab">[ ]</span>'}</div><div class="vrow"><span class="vlab">ans</span>${arr(ans).replace('varr', 'varr vsm')}</div>`, c);
+    t.forEach((x, i) => {
+      while (st.length && t[st[st.length - 1]] < x) { const j = st.pop(); ans[j] = i - j; fr.push(F(draw(i, cap(`${x} > ${t[j]} → pop，ans[${j}] = ${i} − ${j} = ${i - j}`, 'b')), 1)); }
+      st.push(i); fr.push(F(draw(i, cap(`push ${x}（堆疊保持遞減）`, 'o')), 1));
+    });
+    st.forEach(j => (ans[j] = 0)); fr.push(F(draw(-1, cap('剩下的找不到更暖的 → 0 ✓', 'g')), 2));
+    return fr;
+  };
+  LC.intv = () => {
+    const iv = [[1, 3], [2, 6], [8, 10], [9, 12], [15, 18]], out = [], fr = [];
+    const bar = (s, e, c, y) => `<i class="vbar ${c}" style="left:${s / 19 * 100}%;width:${(e - s) / 19 * 100}%;top:${y}px">${s}–${e}</i>`;
+    const draw = (cur, c) => wrap(`<div class="vtl">${iv.map((x, i) => bar(x[0], x[1], i === cur ? 'o' : i < cur ? 'dim' : '', 2 + i * 13)).join('')}${out.map(x => bar(x[0], x[1], 'g', 86)).join('')}<span class="vtlab">merged</span></div>`, c);
+    fr.push(F(draw(-1, cap('依起點排序後逐一處理')), 1));
+    iv.forEach((x, i) => {
+      if (out.length && x[0] <= out[out.length - 1][1]) { out[out.length - 1][1] = Math.max(out[out.length - 1][1], x[1]); fr.push(F(draw(i, cap(`[${x}] 和前一個重疊 → 合併成 [${out[out.length - 1]}]`, 'o')), 1)); }
+      else { out.push(x.slice()); fr.push(F(draw(i, cap(`[${x}] 不重疊 → 新增`, 'g')), 1)); }
+    });
+    fr.push(F(draw(99, cap(`結果 ${out.map(x => '[' + x + ']').join(' ')} ✓`, 'g')), 2));
+    return fr;
+  };
+  LC.topo = () => {
+    const N = [{ id: 'A', x: 18, y: 28 }, { id: 'B', x: 18, y: 86 }, { id: 'C', x: 80, y: 28 }, { id: 'E', x: 80, y: 86 }, { id: 'D', x: 140, y: 28 }, { id: 'F', x: 190, y: 57 }];
+    const E = [['A', 'C'], ['B', 'C'], ['B', 'E'], ['C', 'D'], ['D', 'F'], ['E', 'F']];
+    const indeg = {}; N.forEach(n => (indeg[n.id] = 0)); E.forEach(([, b]) => indeg[b]++);
+    const q = N.filter(n => !indeg[n.id]).map(n => n.id), order = [], fr = [];
+    const defs = '<defs><marker id="varw2" viewBox="0 0 10 10" refX="21" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6b7a"/></marker></defs>';
+    const draw = (cur, c) => { const cls = {}; order.forEach(x => (cls[x] = 'g')); q.forEach(x => (cls[x] = 'o')); if (cur) cls[cur] = 'y'; return wrap(svgG(N.map(n => ({ ...n, tag: order.includes(n.id) ? '' : 'in' + indeg[n.id] })), E, 208, 104, cls, {}, { arrow: 'varw2', defs }), `<div class="vmono">order = [${order.join(', ')}]　queue = [${q.join(', ')}]</div>`, c); };
+    fr.push(F(draw(null, cap('入度 0 的 A、B 先放進佇列', 't')), 1));
+    while (q.length) { const u = q.shift(); order.push(u); E.filter(e => e[0] === u).forEach(([, v]) => { if (--indeg[v] === 0) q.push(v); }); fr.push(F(draw(u, cap(`取出 ${u}，鄰居入度 −1，變 0 的進佇列`, 't')), 1)); }
+    fr.push(F(draw(null, cap(`拓撲順序 ${order.join(' → ')} ✓`, 'g')), 2));
+    return fr;
+  };
+
+  const LCROWS = [
+    ['tp', '1. Two Pointers 雙指標', 'b', 'l, r = 0, len(a) - 1\nif a[l] + a[r] < t: l += 1', 'Pairs', '排序陣列找配對'],
+    ['sw', '2. Sliding Window 滑動窗口', 'p', 's += a[r] - a[r - k]\nbest = max(best, s)', 'Subarrays', '最佳的連續區間'],
+    ['fs', '3. Fast & Slow 快慢指標', 't', 'slow = slow.next\nfast = fast.next.next   # 2x', 'Cycles', '鏈結串列找環 / 中點'],
+    ['bs', '4. Binary Search 二分搜尋', 'k', 'mid = (lo + hi) // 2\nif a[mid] < t: lo = mid + 1', 'Sorted', '每次砍一半'],
+    ['hm', '5. Hash Map 雜湊表', 'y', 'if t - x in seen: return True\nseen[x] = i', 'Lookups', '看過了嗎？'],
+    ['bfs', '6. BFS 廣度優先', 'o', 'q = deque([root])\nnode = q.popleft()', 'Shortest', '分層、最少步數'],
+    ['dfs', '7. DFS 深度優先', 'k', 'def dfs(n):\n    for c in n.kids: dfs(c)', 'Explore', '所有路徑、連通塊'],
+    ['bt', '8. Backtracking 回溯', 'g', 'path.append(x); solve(path)\npath.pop()   # undo', 'All combos', '試、撤銷、再試'],
+    ['dp', '9. Dynamic Programming 動態規劃', 'b', 'dp[i] = dp[i - 1] + dp[i - 2]\n# reuse smaller answers', 'Overlap', '重用子問題'],
+    ['topk', '10. Top-K Heap 堆積', 'r', 'heapq.heappush(h, x)\nif len(h) > k: heapq.heappop(h)', 'Top K', '前 k 大 / 小'],
+  ];
+  const LCX = {
+    pre: ['Prefix Sum 前綴和', 'c', 'pre[i + 1] = pre[i] + a[i]\ns = pre[r + 1] - pre[l]', 'Range sum', '區間和 O(1)'],
+    mono: ['Monotonic Stack 單調堆疊', 'b', 'while st and a[st[-1]] < x:\n    ans[st.pop()] = x', 'Next greater', '下一個更大 / 更小'],
+    intv: ['Intervals 區間合併', 'o', 'iv.sort()\nif s <= out[-1][1]: merge', 'Overlaps', '排序後合併'],
+    topo: ['Topological Sort 拓撲排序', 't', 'indeg[v] -= 1\nif indeg[v] == 0: q.append(v)', 'Order', '依賴順序'],
+  };
+
+  // ---------- 看板 ----------
+  const reduce = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+  function board(el, rows, head, title, pill) {
+    el.innerHTML = `<div class="vboard"><div class="vtitle">${title} <span class="vpill">${pill}</span></div>
+<div class="vhd"><span>${head[0]}</span><span>${head[1]}</span><span>${head[2]}</span></div>
+${rows.map(r => `<div class="vrw" style="--c:${C[r.c] || C.g}"><div class="vl"><div class="vname">${esc(r.name)}</div><pre class="vcode">${hl(r.code)}</pre></div><div class="vm" data-k="${r.k}"></div><div class="vr"><div class="vbig">${esc(r.big)}</div><div class="vsmall">${esc(r.small)}</div></div></div>`).join('')}
+<div class="vft">PYTHON 0→OOP — 動畫看懂資料結構與解題模式</div>
+<div class="vctl"><button type="button" class="b sm" data-a="play">${reduce ? '▶ 播放' : '⏸ 暫停'}</button><button type="button" class="b sm" data-a="step">下一步 ⏭</button><label>速度 <select data-a="spd"><option value="1100">慢</option><option value="750" selected>中</option><option value="450">快</option></select></label></div></div>`;
+    const cells = rows.map(r => ({ el: el.querySelector(`.vm[data-k="${r.k}"]`), fr: r.frames(), i: 0, hold: 0 }));
+    const paint = c => { c.el.innerHTML = c.fr[c.i][0]; };
+    cells.forEach(paint);
+    let playing = !reduce, spd = 750, timer = null;
+    const tick = () => {
+      if (!document.body.contains(el)) { clearInterval(timer); return; }
+      if (el.closest('[hidden]')) return;
+      cells.forEach(c => { if (++c.hold >= c.fr[c.i][1]) { c.hold = 0; c.i = (c.i + 1) % c.fr.length; paint(c); } });
+    };
+    const start = () => { clearInterval(timer); if (playing) timer = setInterval(tick, spd); };
+    el.querySelector('.vctl').addEventListener('click', e => {
+      const a = e.target.closest('button')?.dataset.a;
+      if (a === 'play') { playing = !playing; e.target.textContent = playing ? '⏸ 暫停' : '▶ 播放'; start(); }
+      if (a === 'step') cells.forEach(c => { c.hold = 0; c.i = (c.i + 1) % c.fr.length; paint(c); });
+    });
+    el.querySelector('select[data-a="spd"]').addEventListener('change', e => { spd = +e.target.value; start(); });
+    start();
+  }
+  V.dsboard = el => board(el, DSROWS.map(([k, name, code, big, small]) => ({ k, name, code, big, small, c: 'g', frames: DS[k] })), ['STRUCTURE 結構', 'ANIMATION 動畫', 'BIG-O 複雜度'], '8 Must-Know', 'Data Structures');
+  V.lcboard = el => board(el, LCROWS.map(([k, name, c, code, big, small]) => ({ k, name, c, code, big, small, frames: LC[k] })), ['PATTERN 模式', 'VISUALIZATION 視覺化', 'USE FOR 用途'], '10 Must-Know', 'LeetCode Patterns');
+  LCROWS.forEach(([k, name, c, code, big, small]) => { V['lc_' + k] = el => board(el, [{ k, name, c, code, big, small, frames: LC[k] }], ['PATTERN 模式', 'VISUALIZATION 視覺化', 'USE FOR 用途'], 'LeetCode Pattern', name.replace(/^\d+\.\s*/, '')); });
+  Object.entries(LCX).forEach(([k, [name, c, code, big, small]]) => { V['lc_' + k] = el => board(el, [{ k, name, c, code, big, small, frames: LC[k] }], ['PATTERN 模式', 'VISUALIZATION 視覺化', 'USE FOR 用途'], 'LeetCode Pattern', name); });
+
+  // ---------- 主題樣式：整個 Python 頁改成深色霓虹風 ----------
+  const css = document.createElement('style');
+  css.textContent = `
+#v-py { --bg: #07090c; --panel: #0e1319; --well: #121a22; --line: #1f2b36; --fg: #dbe3ea; --muted: #7f8c98; --accent: #4ade80; --accent-ink: #04170b;
+  --ok: #4ade80; --ok-bg: rgba(74,222,128,.10); --err: #f87171; --err-bg: rgba(248,113,113,.10); color-scheme: dark;
+  background: radial-gradient(1200px 400px at 20% -10%, rgba(74,222,128,.07), transparent 60%), #07090c; color: var(--fg); border-radius: 14px; padding: 18px; }
+#v-py .vhead h1 { font-weight: 800; letter-spacing: .01em; } #v-py .vhead p { color: var(--muted); }
+#v-py .py-pill, .vpill { display: inline-block; background: #4ade80; color: #04170b; border-radius: 9px; padding: 1px 12px 3px; font-weight: 800; }
+#v-py .card { border-color: var(--line); box-shadow: 0 0 0 1px rgba(255,255,255,.01), 0 6px 24px rgba(0,0,0,.35); }
+#v-py .py-side h4 { letter-spacing: .14em; text-transform: uppercase; color: #5f6d79; }
+#v-py .py-side button[aria-current="true"] { background: rgba(74,222,128,.14); color: #4ade80; box-shadow: inset 3px 0 0 #4ade80; }
+#v-py .py-body h2 { font: 800 1.3rem/1.4 var(--sans); letter-spacing: 0; text-transform: none; color: #4ade80; } #v-py .py-body h3 { color: #fbbf24; }
+#v-py .py-body b { color: #fff; } #v-py .py-body code { color: #86efac; }
+#v-py .py-one { border-left-color: #4ade80; } #v-py .py-tip { border-left-color: #4ade80; }
+#v-py table.py-t th { color: #9fb0bd; letter-spacing: .03em; }
+#v-py .py-ed { background: #0a0f14; } #v-py .py-ed pre { background: transparent; } #v-py .py-ed textarea { background: transparent !important; color: transparent !important; }
+#v-py .py-ed i.hk { color: #fb923c; } #v-py .py-ed i.hs { color: #fb7185; } #v-py .py-ed i.hn, #v-py .py-ed i.hd { color: #f472b6; }
+#v-py .py-ed i.hb { color: #60a5fa; } #v-py .py-ed i.hf { color: #c084fc; } #v-py .py-ed i.hc { color: #5f6d79; }
+#v-py .py-out { background: #05080b; color: #b8f5cc; }
+#v-py :is(button, a).b.pri { color: #04170b; }
+.vboard { background: #0a0e12; border: 1px solid #1b2530; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; color: #dbe3ea; }
+.vtitle { font: 800 1.35rem var(--sans); color: #f3f6f8; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vhd, .vft { font: 600 0.68rem var(--mono); letter-spacing: .22em; color: #6f7d89; }
+.vhd { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr) minmax(0, .7fr); gap: 12px; padding: 0 12px; }
+.vhd span:last-child { text-align: center; }
+.vft { text-align: center; color: #4ade80; opacity: .85; margin-top: 4px; }
+.vrw { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr) minmax(0, .7fr); gap: 12px; align-items: center; background: #10161c; border: 1px solid #1c2731; border-radius: 10px; padding: 10px 12px; min-height: 120px; }
+.vname { font: 800 1.08rem var(--sans); color: var(--c); }
+.vcode { margin: 6px 0 0; font: 0.78rem/1.55 var(--mono); color: #cfd8e0; white-space: pre-wrap; background: none; border: 0; padding: 0; }
+.vcode i { font-style: normal; } .vcode .vk { color: #fb923c; } .vcode .vs { color: #fb7185; } .vcode .vf { color: #60a5fa; } .vcode .vc { color: #64727e; font-style: italic; }
+.vm { min-width: 0; display: flex; justify-content: center; overflow: hidden; }
+.vr { text-align: center; } .vbig { font: 800 1.35rem var(--sans); color: var(--c); line-height: 1.2; } .vsmall { font-size: 0.74rem; color: #7f8c98; margin-top: 2px; }
+.vfr { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.vcap { font: 600 0.72rem var(--mono); text-align: center; min-height: 1.2em; }
+.vmono { font: 0.7rem var(--mono); color: #8c9aa6; }
+.varr { display: flex; gap: 4px; } .vcl { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.vtp, .vbt { font: 600 0.64rem var(--mono); color: #fbbf24; min-height: 0.95em; white-space: nowrap; } .vbt { color: #6f7d89; }
+.vb { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 5px; border: 1.5px solid #2c3c4a; border-radius: 6px; background: #141c24; font: 700 0.8rem var(--mono); color: #dbe3ea; box-sizing: border-box; transition: all .25s; white-space: pre; }
+.varr.vsm .vb { min-width: 24px; height: 24px; font-size: 0.72rem; }
+.vb.g { border-color: #4ade80; background: rgba(74,222,128,.16); color: #4ade80; box-shadow: 0 0 10px rgba(74,222,128,.35); }
+.vb.o { border-color: #fb923c; background: rgba(251,146,60,.18); color: #fdba74; box-shadow: 0 0 10px rgba(251,146,60,.35); }
+.vb.y { border-color: #fbbf24; color: #fbbf24; } .vb.b { border-color: #60a5fa; background: rgba(96,165,250,.16); color: #93c5fd; }
+.vb.r { border-color: #f87171; background: rgba(248,113,113,.16); color: #fca5a5; } .vb.f { border-color: #2f4a66; color: #93c5fd; }
+.vb.w { border-color: #a78bfa; background: rgba(167,139,250,.16); color: #c4b5fd; box-shadow: 0 0 10px rgba(167,139,250,.3); }
+.vb.dim { opacity: .28; } .vb.ghost { border-style: dashed; border-color: #23303b; background: transparent; color: transparent; }
+.vrow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: center; }
+.var { color: #fb923c; font-weight: 700; } .vlab { font: 600 0.66rem var(--mono); color: #7f8c98; } .vnone { font: 0.7rem var(--mono); color: #6f7d89; }
+.vhash { border-radius: 14px; } .vbk { display: flex; flex-direction: column; gap: 2px; } .vbk div { display: flex; align-items: center; gap: 4px; } .vbk em { font: 0.6rem var(--mono); color: #6f7d89; font-style: normal; width: 8px; }
+.vbk .vb { min-width: 64px; height: 20px; font-size: 0.68rem; }
+.vstk { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 6px; border: 2px solid #2c3c4a; border-top: 0; border-radius: 0 0 6px 6px; } .vstk .vb { min-width: 64px; height: 20px; }
+.vq { display: flex; gap: 4px; padding: 5px 8px; border-top: 1.5px dashed #2c3c4a; border-bottom: 1.5px dashed #2c3c4a; min-width: 120px; }
+.vseen { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; } .vseen .vb { height: 22px; font-size: 0.68rem; }
+.vres { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; font: 0.64rem var(--mono); color: #4ade80; min-height: 1em; }
+.vsvg { max-width: 100%; height: auto; overflow: visible; }
+.vsvg .ve { stroke: #2f3f4d; stroke-width: 1.6; fill: none; transition: stroke .25s; } .vsvg .ve.hl { stroke: #fbbf24; stroke-width: 2.4; } .vsvg .vdash { stroke-dasharray: 3 3; }
+.vsvg .vn circle { fill: #141c24; stroke: #3a4b5a; stroke-width: 1.6; transition: all .25s; }
+.vsvg .vn text { fill: #dbe3ea; font: 700 10px var(--mono); text-anchor: middle; } .vsvg .vn text.vtag { fill: #fbbf24; font-size: 9px; }
+.vsvg .vn.g circle { stroke: #4ade80; fill: rgba(74,222,128,.22); } .vsvg .vn.g text { fill: #4ade80; }
+.vsvg .vn.o circle { stroke: #fb923c; fill: rgba(251,146,60,.3); } .vsvg .vn.y circle { stroke: #fbbf24; fill: rgba(251,191,36,.3); } .vsvg .vn.y text { fill: #fde68a; }
+.vsvg .vn.vo circle { stroke: #fb923c; fill: #fb923c; } .vsvg .vn.vo text, .vsvg .vn.vk text { fill: #1a0d03; }
+.vsvg .vn.vk circle { stroke: #f472b6; fill: #f472b6; }
+.vtl { position: relative; width: 250px; height: 108px; border-bottom: 1px solid #2c3c4a; }
+.vbar { position: absolute; height: 11px; border-radius: 3px; background: #2c3c4a; font: 600 8px/11px var(--mono); color: #dbe3ea; text-align: center; font-style: normal; overflow: hidden; transition: all .25s; }
+.vbar.o { background: #fb923c; color: #1a0d03; } .vbar.g { background: #4ade80; color: #04170b; height: 14px; line-height: 14px; } .vbar.dim { opacity: .35; }
+.vtlab { position: absolute; left: 0; top: 72px; font: 600 8px var(--mono); color: #4ade80; }
+.vctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; } .vctl label { display: flex; gap: 6px; align-items: center; font-size: 0.8rem; color: #8c9aa6; } .vctl select { width: auto; padding: 3px 6px; }
+.vboard .b.sm { background: #10161c; border-color: #2c3c4a; color: #dbe3ea; }
+@media (max-width: 720px) {
+  .vhd { display: none; } .vrw { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 8px; }
+  .vrw .vr { display: flex; align-items: baseline; justify-content: center; gap: 8px; order: -1; justify-self: start; } .vbig { font-size: 1.05rem; }
+  .vrw .vl { order: -2; }
+  #v-py { padding: 12px; border-radius: 10px; }
+}
+`;
+  document.head.appendChild(css);
+  const h1 = document.querySelector('#v-py .vhead h1');
+  if (h1 && !h1.querySelector('.py-pill')) h1.innerHTML = 'Python 從 0 到 <span class="py-pill">OOP</span>';
+})();
 // ================= Python 從 0 到 OOP：介面、Pyodide 執行器、排序與迷宮視覺化 =================
 (() => {
   const root = document.getElementById('pyRoot');
   if (!root || !window.PY || !PY.LESSONS) return;
   const T = PY.LESSONS;
-  const SECS = [['base', '基礎語法'], ['func', '函式與進階'], ['oop', '物件導向 OOP'], ['ds', '資料結構'], ['p1', '專題 1：排序'], ['p2', '專題 2：迷宮']];
+  const SECS = [['base', '基礎語法'], ['func', '函式與進階'], ['oop', '物件導向 OOP'], ['ds', '資料結構'], ['p1', '專題 1：排序'], ['p2', '專題 2：迷宮'], ['lc', 'LeetCode 解題技巧']];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $q = id => document.getElementById(id);
 
@@ -3169,7 +4643,8 @@ print("BFS", len(bfs(m, s, e)[0]) - 1, "步")`]
     window.addEventListener('resize', () => { if (document.body.contains(cv) && !anim) last ? draw(last.order, last.order.length, last.path, last.path.length) : draw(); });
     build();
   }
-  const DEMOS = { sort: sortDemo, maze: mazeDemo };
+  const DEMOS = Object.assign({ sort: sortDemo, maze: mazeDemo }, window.PYVIZ || {});
+  const demoOf = t => t.demo || ({ dsmap: 'dsboard' })[t.id] || '';
 
   // ---------- 樣式 ----------
   const css = document.createElement('style');
@@ -3234,7 +4709,7 @@ table.py-num td { font-family: var(--mono); white-space: nowrap; } table.py-t td
     $q('pyPick').value = t.id;
     $q('pyBody').innerHTML = `<span class="sec">${SECS.find(s => s[0] === t.sec)[1]} · ${cur + 1} / ${T.length}</span><h2>${esc(t.title)}</h2>` + md(t.h);
     const dm = $q('pyDemo'), fresh = dm.cloneNode(false); dm.replaceWith(fresh);
-    if (t.demo && DEMOS[t.demo]) { fresh.hidden = false; fresh.innerHTML = '<h3 class="py-sech">動畫視覺化</h3><div></div>'; try { DEMOS[t.demo](fresh.lastChild); } catch (e) { fresh.lastChild.innerHTML = '<div class="py-warn">視覺化發生錯誤：' + esc(e.message) + '</div>'; } }
+    const dk = demoOf(t); if (dk && DEMOS[dk]) { fresh.hidden = false; fresh.innerHTML = '<h3 class="py-sech">動畫視覺化</h3><div></div>'; try { DEMOS[dk](fresh.lastChild); } catch (e) { fresh.lastChild.innerHTML = '<div class="py-warn">視覺化發生錯誤：' + esc(e.message) + '</div>'; } }
     else fresh.hidden = true;
     const cd = $q('pyCode'); cd.innerHTML = '';
     if (t.code.length) {
