@@ -3444,7 +3444,7 @@ const showView = (() => {
   let loaded = false;
   const load = () => {
     if (loaded || $('v-uvm').hidden) return; loaded = true;
-    const s = document.createElement('script'); s.src = 'uvm/uvm.js?v=09463a7815';
+    const s = document.createElement('script'); s.src = 'uvm/uvm.js?v=e83b8afd2b';
     s.onerror = () => { loaded = false; $('uvmRoot').innerHTML = '<p class="st err">載入 uvm/uvm.js 失敗：請確認 uvm 資料夾和網頁放在同一層。</p>'; };
     document.body.appendChild(s);
   };
@@ -3483,7 +3483,7 @@ const showView = (() => {
   let loaded = false;
   const load = () => {
     if (loaded || $('v-ai').hidden) return; loaded = true;
-    const s = document.createElement('script'); s.src = 'ai/ai.js?v=c3ae8e677d';
+    const s = document.createElement('script'); s.src = 'ai/ai.js?v=ba77d51ba4';
     s.onerror = () => { loaded = false; $('aiRoot').innerHTML = '<p class="st err">載入 ai/ai.js 失敗：請確認 ai 資料夾和網頁放在同一層。</p>'; };
     document.body.appendChild(s);
   };
@@ -3496,7 +3496,7 @@ const showView = (() => {
   let loaded = false;
   const load = () => {
     if (loaded || $('v-hs').hidden) return; loaded = true;
-    const s = document.createElement('script'); s.src = 'hs/hs.js?v=d7ccb636d2';
+    const s = document.createElement('script'); s.src = 'hs/hs.js?v=c7cb909730';
     s.onerror = () => { loaded = false; $('hsRoot').innerHTML = '<p class="st err">載入 hs/hs.js 失敗：請確認 hs 資料夾和網頁放在同一層。</p>'; };
     document.body.appendChild(s);
   };
