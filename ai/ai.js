@@ -1112,6 +1112,397 @@ for name, kv in [("MHA（64 份 KV）", 64), ("GQA（8 組）", 8), ("MQA（1 �
     ['Rerank 重排', '用較準的模型重新排序檢索結果', '應用'],
   ];
 })();
+// ================= 硬體安全：一圖看懂（逐步動畫圖解引擎） =================
+// 圖資料：V.add(id, { h: 高, n: {節點: [x, y, w, h, '文字\n第二行', 種類]}, e: [[起, 迄, '標籤', {bend, lo:[dx,dy]}]], s: [{ c: 說明, on, ok, bad, set, pk: [['a>b', '標籤', 色, {stop, rev, dl}]] }] })
+// 種類：sec 安全 / ns 非安全 / hw 硬體 / key 金鑰 / atk 攻擊 / mem 記憶體 / plain；封包色：s d k a h m
+(() => {
+  const V = window.HSVIZ = window.HSVIZ || {};
+  const D = V.D = V.D || {};
+  V.add = (id, sp) => { D[id] = sp; };
+  const COL = { sec: '#16a34a', ns: '#2563eb', hw: '#7c3aed', key: '#d97706', atk: '#dc2626', mem: '#0891b2', plain: '#64748b' };
+  const PKC = { s: '#16a34a', d: '#2563eb', k: '#d97706', a: '#dc2626', h: '#7c3aed', m: '#0891b2' };
+  const SVG = 'http://www.w3.org/2000/svg';
+  const mk = (tag, at, par) => { const e = document.createElementNS(SVG, tag); for (const k in at) e.setAttribute(k, at[k]); if (par) par.appendChild(e); return e; };
+  const f1 = p => p.map(v => v.toFixed(1)).join(',');
+  const reduce = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // 從節點中心往目標點射線，取與矩形邊界（外擴 4px）的交點
+  function clip(n, tx, ty) {
+    const cx = n[0] + n[2] / 2, cy = n[1] + n[3] / 2, dx = tx - cx, dy = ty - cy;
+    if (!dx && !dy) return [cx, cy];
+    const sx = dx ? (n[2] / 2 + 4) / Math.abs(dx) : Infinity, sy = dy ? (n[3] / 2 + 4) / Math.abs(dy) : Infinity, s = Math.min(sx, sy);
+    return [cx + dx * s, cy + dy * s];
+  }
+  function geo(sp, e) {
+    const A = sp.n[e[0]], B = sp.n[e[1]], o = e[3] || {};
+    const ac = [A[0] + A[2] / 2, A[1] + A[3] / 2], bc = [B[0] + B[2] / 2, B[1] + B[3] / 2];
+    let c = null;
+    if (o.bend) { const dx = bc[0] - ac[0], dy = bc[1] - ac[1], L = Math.hypot(dx, dy) || 1; c = [(ac[0] + bc[0]) / 2 - dy / L * o.bend, (ac[1] + bc[1]) / 2 + dx / L * o.bend]; }
+    const p1 = clip(A, ...(c || bc)), p2 = clip(B, ...(c || ac));
+    const d = c ? `M${f1(p1)} Q${f1(c)} ${f1(p2)}` : `M${f1(p1)} L${f1(p2)}`;
+    const lp = c ? [0.25 * p1[0] + 0.5 * c[0] + 0.25 * p2[0], 0.25 * p1[1] + 0.5 * c[1] + 0.25 * p2[1]] : [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+    if (o.lo) { lp[0] += o.lo[0]; lp[1] += o.lo[1]; }
+    return { d, lp };
+  }
+  function setText(te, x, cy, str) {
+    te.textContent = '';
+    const L = String(str).split('\n');
+    L.forEach((s, i) => { const t = mk('tspan', { x, y: (cy + (i - (L.length - 1) / 2) * 16).toFixed(1) }, te); t.textContent = s; });
+  }
+
+  let UID = 0;
+  V.render = (host, id0, store) => {
+    const sp = (store || D)[id0]; if (!sp) return false;
+    const id = 'u' + (++UID);
+    const W = sp.w || 640, H = sp.h || 280, S = sp.s;
+    host.innerHTML = `<div class="hv"><div class="hv-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="逐步動畫圖解"></svg></div><div class="hv-hint">← 圖較寬，可左右滑動 →</div>
+<div class="hv-cap" aria-live="polite"></div>
+<div class="hv-ctl"><button type="button" class="b sm" data-a="prev">◀ 上一步</button><button type="button" class="b sm hv-play" data-a="play">▶ 播放</button><button type="button" class="b sm" data-a="next">下一步 ▶</button><span class="hv-dots">${S.map((_, i) => `<button type="button" data-i="${i}" aria-label="第 ${i + 1} 步"></button>`).join('')}</span></div></div>`;
+    const svg = host.querySelector('svg'), cap = host.querySelector('.hv-cap'), playB = host.querySelector('.hv-play');
+    const defs = mk('defs', {}, svg);
+    [['n', 'var(--muted)'], ['on', 'var(--accent)'], ['bad', '#dc2626']].forEach(([k, c]) => {
+      const m = mk('marker', { id: `hvm-${id}-${k}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+      mk('path', { d: 'M0,0 L10,5 L0,10 z', style: `fill:${c}` }, m);
+    });
+    const gE = mk('g', {}, svg), gN = mk('g', {}, svg), gP = mk('g', {}, svg);
+    const EL = {}, NL = {}, EG = {};
+    (sp.e || []).forEach(e => {
+      const key = e[0] + '>' + e[1], g = geo(sp, e), o = e[3] || {};
+      const grp = mk('g', { class: 'eg' + (o.dash ? ' dash' : '') }, gE);
+      const p = mk('path', { d: g.d, 'marker-end': `url(#hvm-${id}-n)`, 'data-m': `hvm-${id}` }, grp);
+      if (o.both) p.setAttribute('marker-start', `url(#hvm-${id}-n)`);
+      if (e[2]) { const t = mk('text', { x: g.lp[0].toFixed(1), y: g.lp[1].toFixed(1) }, grp); t.textContent = e[2]; }
+      EL[key] = grp; EG[key] = p;
+    });
+    for (const k in sp.n) {
+      const n = sp.n[k], c = COL[n[5]] || COL.plain;
+      const grp = mk('g', { class: 'nd', style: `--c:${c}` }, gN);
+      const box = n[6] === 'top';   // 容器：標籤放左上角
+      if (box) grp.classList.add('box');
+      mk('rect', { x: n[0], y: n[1], width: n[2], height: n[3], rx: 6, fill: c, 'fill-opacity': box ? 0.05 : 0.13, stroke: c, class: 'b' }, grp);
+      const te = mk('text', {}, grp); grp._t = te; grp._s = null;
+      NL[k] = grp;
+    }
+    let i = 0, playing = false, timer = 0, raf = 0;
+    const alive = () => host.isConnected && svg.isConnected;
+    function stop() { playing = false; clearTimeout(timer); playB.textContent = '▶ 播放'; }
+    function packets(list) {
+      cancelAnimationFrame(raf); gP.textContent = '';
+      if (!list || !list.length) return;
+      const R = reduce(), dur = 1100, t0 = performance.now();
+      const items = list.map(([ek, lab, col, o = {}]) => {
+        const path = EG[ek]; if (!path) return null;
+        const L = path.getTotalLength(), c = PKC[col || 'h'] || col;
+        const g = mk('g', { class: 'pk' }, gP);
+        mk('circle', { r: 6.5, fill: c }, g);
+        const t = mk('text', { y: -13 }, g); t.textContent = lab || '';
+        return { g, path, L, o, end: o.stop ?? 1, x: null };
+      }).filter(Boolean);
+      function frame(now) {
+        if (!alive()) return;
+        let more = false;
+        items.forEach(it => {
+          let u = R ? 1 : Math.max(0, Math.min(1, (now - t0 - (it.o.dl || 0)) / dur));
+          if (u < 1) more = true;
+          const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          let s = e * it.end; if (it.o.rev) s = 1 - s;
+          const P = it.path.getPointAtLength(s * it.L);
+          it.g.setAttribute('transform', `translate(${P.x.toFixed(1)},${P.y.toFixed(1)})`);
+          it.g.style.opacity = (now - t0 - (it.o.dl || 0)) < 0 && !R ? 0 : 1;
+          if (u >= 1 && it.end < 1 && !it.x) { it.x = mk('text', { class: 'pkx', x: P.x.toFixed(1), y: (P.y + 1).toFixed(1) }, gP); it.x.textContent = '✕'; }
+        });
+        if (more) raf = requestAnimationFrame(frame);
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    function go(k, auto) {
+      if (!alive()) return stop();
+      i = Math.max(0, Math.min(S.length - 1, k)); const st = S[i];
+      const lab = {}; for (const kk in sp.n) lab[kk] = sp.n[kk][4];
+      for (let j = 0; j <= i; j++) Object.assign(lab, S[j].set || {});
+      const has = (arr, kk) => !!(arr && arr.includes(kk));
+      for (const kk in NL) {
+        const g = NL[kk], n = sp.n[kk];
+        g.classList.toggle('on', has(st.on, kk)); g.classList.toggle('ok', has(st.ok, kk)); g.classList.toggle('bad', has(st.bad, kk));
+        if (g._s !== lab[kk]) { if (n[6] === 'top') setText(g._t, n[0] + 10, n[1] + 14, lab[kk]); else setText(g._t, n[0] + n[2] / 2, n[1] + n[3] / 2, lab[kk]); g._s = lab[kk]; }
+      }
+      const pkE = new Set((st.pk || []).map(p => p[0]));
+      for (const kk in EL) {
+        const on = has(st.on, kk) || pkE.has(kk), bad = has(st.bad, kk);
+        EL[kk].classList.toggle('on', on); EL[kk].classList.toggle('bad', bad);
+        EG[kk].setAttribute('marker-end', `url(#hvm-${id}-${bad ? 'bad' : on ? 'on' : 'n'})`);
+        if (EG[kk].hasAttribute('marker-start')) EG[kk].setAttribute('marker-start', `url(#hvm-${id}-${bad ? 'bad' : on ? 'on' : 'n'})`);
+      }
+      cap.innerHTML = `<b class="hv-n">${i + 1} / ${S.length}</b>${st.c}`;
+      host.querySelectorAll('.hv-dots button').forEach((b, j) => b.classList.toggle('on', j === i));
+      host.querySelector('[data-a=prev]').disabled = i === 0; host.querySelector('[data-a=next]').disabled = i === S.length - 1;
+      packets(st.pk);
+      const wrap = host.querySelector('.hv-wrap');
+      if (wrap.scrollWidth > wrap.clientWidth + 4) {   // 窄螢幕：把這一步的重點捲進畫面
+        let fk = [].concat(st.bad || [], st.ok || [], st.on || []).find(x => sp.n[x]);
+        if (!fk && st.pk && st.pk[0]) { const pr = st.pk[st.pk.length - 1]; const ab = pr[0].split('>'); fk = pr[3] && pr[3].rev ? ab[0] : ab[1]; }
+        if (fk) { const n = sp.n[fk], sc = svg.clientWidth / W; wrap.scrollTo({ left: (n[0] + n[2] / 2) * sc - wrap.clientWidth / 2, behavior: reduce() ? 'auto' : 'smooth' }); }
+      }
+      clearTimeout(timer);
+      if (playing) { if (i < S.length - 1) timer = setTimeout(() => go(i + 1, true), sp.dt || 3800); else timer = setTimeout(stop, 1600); }
+    }
+    host.querySelector('.hv-ctl').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.i != null) { stop(); go(+b.dataset.i); return; }
+      const a = b.dataset.a;
+      if (a === 'prev') { stop(); go(i - 1); }
+      else if (a === 'next') { stop(); go(i + 1); }
+      else if (a === 'play') { if (playing) stop(); else { playing = true; playB.textContent = '⏸ 暫停'; go(i === S.length - 1 ? 0 : i + 1); } }
+    });
+    go(0);
+    return true;
+  };
+
+  if (document.getElementById('hv-css')) return;
+  const css = document.createElement('style'); css.id = 'hv-css';
+  css.textContent = `
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv { display: flex; flex-direction: column; gap: 6px; width: 70%; margin: 6px auto 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel); }
+@media (max-width: 900px) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv { width: 100%; } }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-t { margin: 0; font: 600 0.88rem var(--sans); justify-content: center; display: flex; gap: 8px; align-items: center; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-t span { font: 0.75rem var(--sans); color: var(--muted); font-weight: 400; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-wrap { overflow-x: auto; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-hint { display: none; font-size: 0.75rem; color: var(--muted); text-align: center; margin-top: -4px; }
+@media (max-width: 600px) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv-hint { display: block; } :is(#hsRoot, #aiRoot, #uvmRoot) .hv svg { min-width: 500px; } }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv svg { display: block; width: 100%; min-width: 540px; height: auto; font-family: var(--sans); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd rect { stroke-width: 1.2; transition: stroke-width .25s, filter .25s; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd text { fill: var(--fg); font-size: 13px; text-anchor: middle; dominant-baseline: central; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.box text { text-anchor: start; font-weight: 600; font-size: 12px; fill: var(--muted); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.box rect { stroke-dasharray: 5 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.on rect { stroke-width: 2.2; filter: drop-shadow(0 0 4px var(--c)); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.ok rect { stroke: #16a34a; stroke-width: 2.2; filter: drop-shadow(0 0 4px #16a34a); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.bad rect { stroke: #dc2626; stroke-width: 2.2; filter: drop-shadow(0 0 4px #dc2626); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.bad text { font-weight: 600; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg path { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .5; transition: opacity .25s; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.dash path { stroke-dasharray: 5 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.on path { stroke: var(--accent); stroke-width: 2; opacity: 1; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.bad path { stroke: #dc2626; stroke-width: 2; opacity: 1; stroke-dasharray: 6 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg text, :is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk text { font-size: 11.5px; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg text { fill: var(--muted); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.on text { fill: var(--fg); font-weight: 600; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk circle { stroke: var(--panel); stroke-width: 2; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk text { fill: var(--fg); font-weight: 600; font-size: 12px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pkx { fill: #dc2626; font: 700 22px var(--sans); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap { min-height: 3.2em; font-size: 0.84rem; line-height: 1.6; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--well); border-radius: 6px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap .hv-n { display: inline-block; margin-right: 8px; font: 600 0.75rem var(--mono); color: var(--accent); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap code { font: 0.86em var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-ctl { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-ctl .b { font-size: 0.78rem; padding: 2px 8px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots { display: flex; gap: 5px; margin-left: auto; flex-wrap: wrap; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots button { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line); background: var(--well); padding: 0; cursor: pointer; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots button.on { background: var(--accent); border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd rect, :is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg path { transition: none; } }
+`;
+  document.head.appendChild(css);
+})();
+// ================= AI 底層原理：一圖看懂（圖資料；引擎共用 hs_viz.js） =================
+// 顏色語意：ns 使用者 / hw 模型 / mem 資料 / sec 工具與程式 / key 輸出 / atk 問題點 / plain 其他
+(() => {
+  const V = window.AIVIZ = window.AIVIZ || { D: {} };
+  const A = (id, sp) => { V.D[id] = sp; };
+
+  A('map', { h: 270, n: {
+    tok: [15, 30, 110, 55, 'Token\n切字', 'mem'], emb: [140, 30, 110, 55, 'Embedding\n變向量', 'mem'], tf: [265, 30, 110, 55, 'Transformer\n注意力', 'hw'],
+    llm: [390, 30, 110, 55, 'LLM\n預測下一個', 'hw'], out: [515, 30, 110, 55, '輸出文字', 'key'],
+    pr: [15, 180, 110, 55, 'Prompt\nContext', 'ns'], rag: [140, 180, 110, 55, 'RAG\n先查資料', 'mem'], tool: [265, 180, 110, 55, 'Tool\n呼叫工具', 'sec'],
+    mcp: [390, 180, 110, 55, 'MCP\n工具接口', 'sec'], ag: [515, 180, 110, 55, 'Agent\n自動循環', 'hw'] },
+  e: [['tok', 'emb'], ['emb', 'tf'], ['tf', 'llm'], ['llm', 'out'], ['pr', 'tok'], ['rag', 'pr'], ['out', 'tool', '', { dash: 1 }], ['mcp', 'tool'], ['tool', 'ag'], ['ag', 'pr', '', { bend: 45 }]],
+  s: [
+    { c: '<b>原理篇</b>：文字先切成 token → 變成向量 → 經過多層 Transformer → 算出下一個 token 的機率 → 一個一個接成回答。', pk: [['tok>emb', '', 'm'], ['emb>tf', '', 'm', { dl: 500 }], ['tf>llm', '', 'h', { dl: 1000 }], ['llm>out', '', 'k', { dl: 1500 }]] },
+    { c: '<b>使用篇</b>：你寫的 Prompt 與整段對話（Context）就是模型的全部輸入——問法決定答案品質。', on: ['pr'], pk: [['pr>tok', 'prompt', 'd']] },
+    { c: '<b>應用篇</b>：讓模型輸出「要呼叫哪個工具」，程式去執行；MCP 讓工具接法標準化。', on: ['tool', 'mcp'], pk: [['out>tool', 'tool call', 'k'], ['mcp>tool', '', 's', { dl: 500 }]] },
+    { c: 'RAG 先查資料再塞進 Context；Agent 把「想 → 做 → 看結果」自動循環直到完成。整張圖就是這個頁面的目錄。', on: ['rag', 'ag'], pk: [['rag>pr', '資料', 'm'], ['tool>ag', '', 's', { dl: 300 }], ['ag>pr', '下一輪', 'h', { dl: 900 }]] }] });
+
+  A('llm', { h: 300, n: {
+    in: [20, 100, 170, 60, '輸入\n「台灣的首都是」', 'ns'], m: [240, 95, 130, 70, 'LLM\n(參數固定)', 'hw'],
+    d: [425, 20, 195, 105, '下一個 token 機率\n台 62%｜臺 30%\n北 3%｜…', 'mem'], pk: [425, 170, 195, 50, '取樣 → 「台」', 'key'] },
+  e: [['in', 'm'], ['m', 'd'], ['d', 'pk'], ['pk', 'in', '接回輸入', { bend: -90 }]],
+  s: [
+    { c: 'LLM 只做一件事：看到目前為止的文字，<b>算出下一個 token 的機率分佈</b>。', pk: [['in>m', 'tokens', 'd']] },
+    { c: '輸出不是一個字，而是整個詞彙表（約 10 萬個 token）每一個的機率。', on: ['d'], pk: [['m>d', 'logits', 'h']] },
+    { c: '依機率取樣出一個 token（溫度越低越常取最高的）。', on: ['pk'], pk: [['d>pk', '', 'm']] },
+    { c: '把這個 token 接回輸入，再算一次——<b>一次一個 token 地接龍</b>。', pk: [['pk>in', '「台」', 'k']], set: { in: '輸入\n「台灣的首都是台」' } },
+    { c: '第二輪：前面多了「台」，所以「北」的機率暴增。', pk: [['in>m', '', 'd'], ['m>d', '', 'h', { dl: 600 }]], set: { d: '下一個 token 機率\n北 97%｜中 1%\n南 1%｜…', pk: '取樣 → 「北」' } },
+    { c: '直到產生結束符號才停。它<b>不查資料、不判斷真假</b>，只是在算「最像下一個的字」——這解釋了它的強項也解釋了幻覺。', on: ['m'], set: { in: '輸入\n「台灣的首都是台北」' } }] });
+
+  A('token', { h: 290, n: {
+    tx: [20, 20, 600, 45, '原文：「Unhappiness 不開心」', 'ns'],
+    t1: [20, 120, 105, 45, 'Un', 'mem'], t2: [140, 120, 105, 45, 'happ', 'mem'], t3: [260, 120, 105, 45, 'iness', 'mem'], t4: [380, 120, 105, 45, '␣不', 'mem'], t5: [500, 120, 120, 45, '開心', 'mem'],
+    i1: [20, 220, 105, 45, '#1844', 'key'], i2: [140, 220, 105, 45, '#71', 'key'], i3: [260, 220, 105, 45, '#1272', 'key'], i4: [380, 220, 105, 45, '#5307', 'key'], i5: [500, 220, 120, 45, '#30442', 'key'] },
+  e: [['tx', 't1'], ['tx', 't2'], ['tx', 't3'], ['tx', 't4'], ['tx', 't5'], ['t1', 'i1'], ['t2', 'i2'], ['t3', 'i3'], ['t4', 'i4'], ['t5', 'i5']],
+  s: [
+    { c: '模型不是一個字一個字讀，也不是一個詞一個詞讀，而是讀 <b>token</b>。（下面的切法與編號是示意）', on: ['tx'] },
+    { c: '分詞器（BPE）把訓練資料裡<b>常一起出現的字串合併成一塊</b>：常見英文單字常是 1 個 token，少見的會被拆開。', pk: [['tx>t1', '', 'm'], ['tx>t2', '', 'm'], ['tx>t3', '', 'm'], ['tx>t4', '', 'm'], ['tx>t5', '', 'm']] },
+    { c: '每個 token 對應一個整數編號，模型真正看到的是這串數字。', pk: [['t1>i1', '', 'k'], ['t2>i2', '', 'k'], ['t3>i3', '', 'k'], ['t4>i4', '', 'k'], ['t5>i5', '', 'k']] },
+    { c: '所以模型<b>看不到字母</b>：問「strawberry 有幾個 r」容易錯；中文大約 1 字 ≈ 1–2 token。計費與 Context 上限也都用 token 算。', bad: ['t2', 't3'] }] });
+
+  A('embed', { h: 290, n: {
+    id: [20, 110, 110, 55, 'token #5012\n「貓」', 'key'], tb: [170, 90, 150, 95, 'Embedding 表\n(詞彙數 × d)\n訓練出來的參數', 'hw'],
+    v: [360, 20, 260, 50, '[0.12, −0.80, 0.33, …]  d 維', 'mem'],
+    cat: [380, 150, 70, 40, '貓', 'ns'], dog: [470, 150, 70, 40, '狗', 'ns'], car: [550, 235, 70, 40, '汽車', 'plain'] },
+  e: [['id', 'tb', '查表'], ['tb', 'v'], ['v', 'cat'], ['cat', 'dog', '近', { dash: 1 }], ['cat', 'car', '遠', { dash: 1 }]],
+  s: [
+    { c: 'token 編號本身沒有意義（#5012 跟 #5013 不代表相近）。第一步是<b>查表</b>：用編號取出一列向量。', pk: [['id>tb', '#5012', 'k']] },
+    { c: '得到一個幾千維的向量。這張表是訓練出來的，也是模型參數的一部分。', on: ['v'], pk: [['tb>v', 'row', 'h']] },
+    { c: '可以把向量想成高維空間中的一個點。', on: ['cat'], pk: [['v>cat', '', 'm']] },
+    { c: '訓練後，<b>語意相近的詞向量也相近</b>：「貓」靠近「狗」……', ok: ['cat', 'dog'], on: ['cat>dog'] },
+    { c: '……離「汽車」比較遠。後面的 Attention 和 FFN 都在這些向量上做運算。', on: ['car', 'cat>car'] },
+    { c: 'Embedding 只代表「這是什麼字」，不含位置；位置資訊另外加入（例如 RoPE 旋轉位置編碼）。', on: ['tb'] }] });
+
+  A('attn', { h: 300, n: {
+    a: [20, 25, 100, 45, '貓', 'ns'], b: [140, 25, 100, 45, '坐在', 'ns'], c: [260, 25, 100, 45, '墊子上', 'ns'], d: [380, 25, 100, 45, '因為', 'ns'], e: [500, 25, 120, 45, '它', 'ns'],
+    q: [500, 135, 120, 55, '「它」的 Q\n我在找什麼？', 'hw'], o: [190, 220, 260, 55, '新的「它」= Σ 權重 × V\n(已經知道指的是貓)', 'key'] },
+  e: [['e', 'q'], ['q', 'a', '0.71', { lo: [0, 10] }], ['q', 'b', '0.05'], ['q', 'c', '0.15'], ['q', 'd', '0.04'], ['a', 'o'], ['c', 'o']],
+  s: [
+    { c: '每個 token 的向量乘上三個權重矩陣，得到 <b>Q</b>（我要找什麼）、<b>K</b>（我有什麼特徵）、<b>V</b>（我要提供的內容）。', on: ['a', 'b', 'c', 'd', 'e'] },
+    { c: '以「它」為例：拿它的 Q 去問前面每個 token。', on: ['q'], pk: [['e>q', 'Q', 'h']] },
+    { c: 'Q 與每個 K 做內積得到相關分數，再經 softmax 變成加總為 1 的權重。', pk: [['q>a', 'Q·K', 'h'], ['q>b', 'Q·K', 'h'], ['q>c', 'Q·K', 'h'], ['q>d', 'Q·K', 'h']] },
+    { c: '結果：「貓」得到 0.71 的注意力，模型學到「它」最可能指貓。', ok: ['a'], on: ['q>a'] },
+    { c: '用權重把各 token 的 V 加總，成為「它」的新向量——<b>資訊在 token 之間流動</b>就是這一步。', ok: ['o'], pk: [['a>o', 'V×0.71', 'k'], ['c>o', 'V×0.15', 'k']] },
+    { c: '實際上有很多組 Q/K/V 同時做（多頭注意力），各自關注不同關係；生成時有<b>因果遮罩</b>，每個 token 只能看前面。', on: ['q'] }] });
+
+  A('tf', { h: 250, n: {
+    x: [15, 100, 95, 55, '輸入向量', 'mem'], n1: [130, 100, 70, 55, 'Norm', 'plain'], at: [220, 85, 115, 85, 'Self-\nAttention', 'hw'],
+    a1: [355, 100, 45, 55, '+', 'plain'], f: [420, 85, 105, 85, 'Norm +\nFFN (MLP)', 'hw'], a2: [545, 100, 80, 55, '+\n→ 下一層', 'plain'] },
+  e: [['x', 'n1'], ['n1', 'at'], ['at', 'a1'], ['x', 'a1', '殘差', { bend: -75 }], ['a1', 'f'], ['f', 'a2'], ['a1', 'a2', '殘差', { bend: 75 }]],
+  s: [
+    { c: '一層 Transformer 只有兩大塊：<b>Attention</b> 與 <b>FFN</b>，外加正規化與殘差。', on: ['at', 'f'] },
+    { c: '先正規化，再做 Self-Attention：讓每個 token 從其他 token 收集資訊。', on: ['at'], pk: [['x>n1', '', 'm'], ['n1>at', '', 'm', { dl: 500 }]] },
+    { c: '<b>殘差連接</b>：把原輸入直接加回來。深網路才訓練得動，也讓每層只需學「修正量」。', on: ['a1'], pk: [['at>a1', 'Δ', 'h'], ['x>a1', 'x', 'm']] },
+    { c: 'FFN 對每個 token 各自做兩層矩陣乘法——參數量最大的地方，一般認為大量「知識」存在這裡。', on: ['f'], pk: [['a1>f', '', 'm'], ['f>a2', 'Δ', 'h', { dl: 600 }], ['a1>a2', '', 'm', { dl: 300 }]] },
+    { c: '同樣結構疊幾十層（例如 80 層），最後一層的輸出再轉成下一個 token 的機率。', ok: ['a2'] }] });
+
+  A('param', { h: 290, n: {
+    w: [20, 25, 200, 75, '模型參數（權重）\n例如 700 億個數字\n訓練時決定、用時固定', 'hw'], m: [250, 110, 120, 60, 'LLM', 'hw'],
+    lg: [410, 105, 110, 70, '機率分佈', 'mem'], o: [545, 110, 80, 60, '輸出', 'key'],
+    t: [200, 225, 130, 45, 'temperature', 'ns'], p: [345, 225, 130, 45, 'top-p / top-k', 'ns'], mx: [490, 225, 130, 45, 'max_tokens', 'ns'] },
+  e: [['w', 'm'], ['m', 'lg'], ['lg', 'o'], ['t', 'lg'], ['p', 'lg'], ['mx', 'o']],
+  s: [
+    { c: '「參數」有兩種意思。<b>模型參數</b>是權重，70B = 700 億個數字，決定模型懂什麼；你無法在聊天中改動它。', on: ['w'], pk: [['w>m', '', 'h']] },
+    { c: '模型算出下一個 token 的機率分佈。', pk: [['m>lg', '', 'h']] },
+    { c: '<b>生成參數</b>是你呼叫時可調的旋鈕。temperature 低 → 分佈變尖，幾乎總選最高的，輸出穩定。', on: ['t'], pk: [['t>lg', 'T=0.2', 'd']], set: { lg: '機率分佈\n(集中、穩定)' } },
+    { c: 'temperature 高 → 分佈變平，較有創意也較容易亂講。', on: ['t'], pk: [['t>lg', 'T=1.2', 'd']], set: { lg: '機率分佈\n(分散、多變)' } },
+    { c: 'top-p / top-k：只在機率最高的一群候選裡取樣，砍掉長尾的怪字。', on: ['p'], pk: [['p>lg', '截掉長尾', 'd']] },
+    { c: 'max_tokens 只是輸出長度上限，到了就截斷，<b>不會讓答案變精簡</b>。', on: ['mx'], pk: [['lg>o', '', 'k'], ['mx>o', '上限', 'd']] }] });
+
+  A('ctx', { h: 280, n: {
+    win: [10, 30, 620, 100, '', 'plain'],
+    sy: [25, 55, 105, 55, 'System', 'hw'], hi: [140, 55, 170, 55, '對話歷史', 'ns'], dc: [320, 55, 150, 55, '貼上的文件', 'mem'], q: [480, 55, 135, 55, '新問題', 'ns'],
+    m: [220, 200, 200, 55, 'LLM 一次只看\n這個視窗內的 token', 'hw'] },
+  e: [['win', 'm']],
+  s: [
+    { c: '<b>Context</b> = 這一次呼叫模型時看得到的全部 token：System、整段對話、你貼的資料、新問題。外框就是 Context Window。', on: ['win'] },
+    { c: '整個視窗一起送進模型。', pk: [['win>m', 'all tokens', 'h']] },
+    { c: '模型本身<b>沒有記憶</b>：每一輪都把整段對話重新送一次，看起來才像「記得」。', on: ['hi'], pk: [['win>m', '重送', 'h']] },
+    { c: '超過上限時，最舊的內容會被截掉或摘要，模型就真的「忘了」。', bad: ['hi'], set: { hi: '對話歷史\n(最舊的被截掉)' } },
+    { c: '就算沒超過，放在<b>中間</b>的資訊也較容易被忽略（lost in the middle）。重要指示放開頭或結尾，資料多時先篩過再給。', on: ['sy', 'q'], set: { hi: '對話歷史' } }] });
+
+  A('roles', { h: 280, n: {
+    dv: [20, 30, 150, 50, '開發者 / 產品', 'sec'], us: [20, 150, 150, 50, '使用者', 'ns'],
+    sy: [220, 30, 180, 55, 'System Prompt\n角色、規則、格式', 'hw'], up: [220, 150, 180, 55, 'User Prompt\n這一次的問題', 'ns'],
+    m: [460, 85, 160, 60, 'LLM', 'hw'], an: [460, 205, 160, 50, 'Assistant 回答', 'key'] },
+  e: [['dv', 'sy'], ['us', 'up'], ['sy', 'm'], ['up', 'm'], ['m', 'an']],
+  s: [
+    { c: '<b>System Prompt</b> 由產品方寫好，每一輪都放在最前面：定義角色、規則、語氣、輸出格式。', on: ['sy'], pk: [['dv>sy', '', 's']] },
+    { c: '<b>User Prompt</b> 是你這一次輸入的內容。', on: ['up'], pk: [['us>up', '', 'd']] },
+    { c: '兩者合併成同一段 Context 送進模型。System 的優先權較高，但它們<b>本質上都只是文字</b>。', pk: [['sy>m', '', 'h'], ['up>m', '', 'd']] },
+    { c: '模型以 Assistant 角色接著寫。所以 Prompt Injection（藏在資料裡的假指令）是真實風險：模型不一定分得清「資料」與「命令」。', ok: ['an'], pk: [['m>an', '', 'k']] }] });
+
+  A('cot', { h: 290, n: {
+    q: [20, 110, 130, 60, '問題\n17 × 24 = ?', 'ns'], di: [210, 25, 190, 50, '直接答：「418」', 'atk'],
+    th: [210, 140, 190, 110, '先寫出步驟：\n17 × 20 = 340\n17 × 4 = 68\n340 + 68 = 408', 'hw'], an: [460, 110, 160, 60, '答案 408', 'key'] },
+  e: [['q', 'di'], ['q', 'th'], ['th', 'an']],
+  s: [
+    { c: '直接要答案：模型必須在<b>產生第一個數字的那一步</b>就完成全部心算，容易錯。', bad: ['di'], pk: [['q>di', '', 'a']] },
+    { c: '思維鏈（Chain of Thought）：先把中間步驟寫出來。每寫一個 token 就多一次運算，等於<b>用 token 換思考時間</b>。', on: ['th'], pk: [['q>th', '', 'h']] },
+    { c: '每一步都很簡單，接起來就答對了。', ok: ['an'], pk: [['th>an', '', 'k']] },
+    { c: '推理模型（Thinking / Reasoning）是被訓練成會先產生長長的思考再回答：數學、程式、規劃更準，但<b>更慢、更花 token</b>。簡單問題不必開。', on: ['th'] }] });
+
+  A('hallu', { h: 290, n: {
+    q: [20, 100, 150, 60, '問：某篇冷門論文\n的作者是誰？', 'ns'], m: [225, 90, 140, 80, 'LLM\n只會挑「最像」\n的下一個字', 'hw'],
+    kn: [225, 225, 140, 50, '訓練資料\n很少或沒見過', 'plain'], o: [420, 25, 200, 70, '流暢、自信的回答\n人名、年份全是編的', 'atk'],
+    fx: [420, 150, 200, 110, '對策\n給來源資料（RAG）\n允許回答「不知道」\n要求附引用再查證', 'sec'] },
+  e: [['q', 'm'], ['kn', 'm'], ['m', 'o'], ['m', 'fx', '', { dash: 1 }]],
+  s: [
+    { c: '問一個訓練資料裡幾乎沒有的事實。', pk: [['q>m', '', 'd'], ['kn>m', '?', 'm', { dl: 400 }]] },
+    { c: '模型的目標是產生「像樣的下一個字」，不是「正確的事實」。它沒有內建「我不確定」的開關。', on: ['m'] },
+    { c: '於是產生<b>格式完美但內容編造</b>的答案——這就是幻覺。越冷門、越精確（數字、引用、網址）越危險。', bad: ['o'], pk: [['m>o', '', 'a']] },
+    { c: '對策：把資料放進 Context 讓它照著答、明確允許說「不知道」、要求附來源，並且<b>自己查證</b>關鍵事實。', ok: ['fx'], pk: [['m>fx', '', 's']] }] });
+
+  A('tool', { h: 290, n: {
+    us: [20, 30, 150, 55, '使用者\n「台北現在天氣？」', 'ns'], m: [230, 110, 140, 60, 'LLM\n(帶著工具清單)', 'hw'],
+    cl: [440, 25, 180, 60, 'tool_use\nget_weather("台北")', 'key'], ap: [440, 135, 180, 55, '你的程式\n真的去呼叫天氣 API', 'sec'],
+    rs: [230, 225, 180, 50, 'tool_result\n22°C，晴', 'mem'] },
+  e: [['us', 'm'], ['m', 'cl'], ['cl', 'ap'], ['ap', 'rs'], ['rs', 'm'], ['m', 'us', '回答', { bend: 40 }]],
+  s: [
+    { c: '程式把問題連同<b>工具清單</b>（名稱、說明、參數格式）一起送給模型。', pk: [['us>m', '問題', 'd']] },
+    { c: '模型判斷需要外部資料，輸出一段結構化的 <code>tool_use</code>。注意：<b>模型自己不會執行任何東西</b>。', on: ['cl'], pk: [['m>cl', 'JSON', 'k']] },
+    { c: '真正去呼叫 API 的是你的程式——權限、檢查、要不要執行都由程式決定。', on: ['ap'], pk: [['cl>ap', '', 'k']] },
+    { c: '程式把結果包成 <code>tool_result</code> 再送回模型。', pk: [['ap>rs', '', 's'], ['rs>m', '22°C', 'm', { dl: 700 }]] },
+    { c: '模型讀了結果，才用自然語言回答。工具讓模型能查資料、算數、操作系統。', ok: ['us'], pk: [['m>us', '「22°C，晴」', 'k']] }] });
+
+  A('mcp', { h: 270, n: {
+    h1: [20, 30, 150, 50, 'Claude App', 'ns'], h2: [20, 105, 150, 50, 'IDE / 編輯器', 'ns'], h3: [20, 180, 150, 50, '自家 Agent', 'ns'],
+    p: [235, 90, 140, 80, 'MCP\n標準協定\n(JSON-RPC)', 'hw'],
+    s1: [450, 30, 170, 50, 'GitHub Server', 'sec'], s2: [450, 105, 170, 50, 'Slack Server', 'sec'], s3: [450, 180, 170, 50, '資料庫 Server', 'sec'] },
+  e: [['h1', 'p'], ['h2', 'p'], ['h3', 'p'], ['p', 's1'], ['p', 's2'], ['p', 's3']],
+  s: [
+    { c: '沒有標準時：每個 AI App × 每個工具都要各寫一套整合，3 × 3 = 9 套。', bad: ['p'] },
+    { c: '<b>MCP</b>（Model Context Protocol）定義統一的接法，像 USB-C：App 端實作一次 Client，工具端實作一次 Server。', on: ['p'] },
+    { c: 'App 連上 Server 後先問「你有哪些工具？」，Server 回傳工具名稱、說明與參數格式。', pk: [['h1>p', 'tools/list', 'd'], ['p>s1', 'tools/list', 'h', { dl: 600 }], ['p>s2', '', 'h', { dl: 600 }], ['p>s3', '', 'h', { dl: 600 }]] },
+    { c: '模型決定要用某個工具時，App 送出 <code>tools/call</code>，Server 執行後回傳結果。', ok: ['s3'], pk: [['h2>p', 'tools/call', 'd'], ['p>s3', 'SQL', 'h', { dl: 600 }], ['p>s3', '結果', 's', { rev: 1, dl: 1500 }]] },
+    { c: '從 N × M 套整合變成 N + M 套。寫好一個 Server，所有支援 MCP 的 App 都能用。', ok: ['p'] }] });
+
+  A('agent', { h: 290, n: {
+    g: [20, 110, 120, 60, '目標\n「修好這個 bug」', 'ns'], th: [200, 25, 160, 55, '思考 / 規劃\n下一步做什麼', 'hw'],
+    ac: [440, 25, 180, 55, '行動\n呼叫工具（讀檔、跑測試）', 'sec'], ob: [440, 200, 180, 55, '觀察結果\n(測試失敗 2 個)', 'mem'],
+    dn: [200, 200, 160, 55, '完成了嗎？', 'plain'], out: [20, 225, 120, 50, '交付結果', 'key'] },
+  e: [['g', 'th'], ['th', 'ac'], ['ac', 'ob'], ['ob', 'dn'], ['dn', 'th', '還沒'], ['dn', 'out', '完成']],
+  s: [
+    { c: 'Agent = 模型 + 工具 + <b>迴圈</b>。給它一個目標，而不是一個問題。', on: ['g'], pk: [['g>th', '', 'd']] },
+    { c: '模型想下一步、呼叫工具執行。', pk: [['th>ac', 'plan', 'h'], ['ac>ob', 'run', 's', { dl: 700 }]] },
+    { c: '看結果判斷是否完成；沒完成就把結果帶回去<b>再想一輪</b>。', bad: ['dn'], pk: [['ob>dn', '', 'm'], ['dn>th', '還沒', 'a', { dl: 700 }]] },
+    { c: '第二輪：根據錯誤訊息改程式、重跑測試。', pk: [['th>ac', '修改', 'h'], ['ac>ob', '重跑', 's', { dl: 700 }]], set: { ob: '觀察結果\n(測試全過)' } },
+    { c: '確認完成才交付。風險在於錯誤會累積、可能繞遠路，所以要給清楚的完成條件、權限範圍，重要動作讓人確認。', ok: ['out'], pk: [['ob>dn', '', 'm'], ['dn>out', '完成', 'k', { dl: 700 }]] }] });
+
+  A('skill', { h: 280, n: {
+    li: [20, 25, 200, 70, '技能清單（常駐）\n只有名稱 + 一句描述', 'mem'], tk: [20, 190, 200, 55, '使用者任務\n「做一份週報 PPT」', 'ns'],
+    m: [275, 100, 120, 65, 'Agent', 'hw'], sk: [455, 25, 165, 75, 'SKILL.md\nSOP、規則、範本', 'sec'], sc: [455, 165, 165, 60, '附帶腳本 / 參考檔', 'sec'] },
+  e: [['li', 'm'], ['tk', 'm'], ['m', 'sk'], ['m', 'sc']],
+  s: [
+    { c: 'Skill 是把一份 SOP（步驟、規則、範本、腳本）打包成資料夾，讓 AI 照著做。', on: ['sk'] },
+    { c: '平常 Context 裡只放<b>每個技能的名稱與一句描述</b>，幾十個技能也只佔很少 token。', on: ['li'], pk: [['li>m', '描述', 'm']] },
+    { c: '任務進來，Agent 比對描述，判斷哪個技能相關。', pk: [['tk>m', '', 'd']] },
+    { c: '相關才把完整的 SKILL.md 讀進 Context——<b>漸進式揭露</b>，用到才載入。', ok: ['sk'], pk: [['m>sk', '讀入', 'h']] },
+    { c: '需要時再執行附帶腳本或讀參考檔。好處：同一件事每次做法一致，經驗可以累積與分享。', on: ['sc'], pk: [['m>sc', 'run', 's']] }] });
+
+  A('rag', { h: 290, n: {
+    dc: [20, 225, 130, 50, '公司文件\n切成小段', 'mem'], q: [20, 25, 130, 55, '使用者問題', 'ns'], em: [190, 25, 120, 55, 'Embedding', 'hw'],
+    db: [190, 155, 120, 60, '向量資料庫', 'mem'], tp: [360, 155, 120, 60, '最相關的\n3 段', 'mem'], m: [500, 60, 120, 85, 'LLM\n問題 + 段落\n→ 回答', 'hw'] },
+  e: [['dc', 'db', '事先建索引', { lo: [-40, 0] }], ['q', 'em'], ['em', 'db', '找相似'], ['db', 'tp'], ['tp', 'm']],
+  s: [
+    { c: '事先把文件切成小段、轉成向量存進向量資料庫。', on: ['db'], pk: [['dc>db', 'chunks', 'm']] },
+    { c: '問題也轉成向量。', pk: [['q>em', '', 'd']] },
+    { c: '在資料庫找<b>語意最接近</b>的幾段（不是關鍵字比對）。', on: ['tp'], pk: [['em>db', 'vector', 'h'], ['db>tp', 'top-3', 'm', { dl: 700 }]] },
+    { c: '把找到的段落和問題一起放進 Context，要求「根據以下資料回答」。', ok: ['m'], pk: [['tp>m', '段落 + 問題', 'm']] },
+    { c: '好處：能用最新或私有資料、可以附來源、減少幻覺。瓶頸通常在<b>檢索有沒有找對段落</b>，不是模型本身。', on: ['db', 'tp'] }] });
+
+  A('arch', { h: 290, n: {
+    pv: [20, 30, 200, 60, '已生成的 token\n1 … n', 'ns'], kc: [20, 175, 200, 70, 'KV Cache\n每層存 K、V\n(在 GPU 記憶體)', 'mem'],
+    nw: [290, 105, 120, 55, '新 token\n第 n+1 個', 'ns'], at: [470, 100, 150, 65, 'Attention\n只算新 token 的 Q', 'hw'],
+    gq: [290, 220, 330, 55, 'GQA：多個 Q 頭共用 K/V　MLA：把 K/V 壓縮', 'sec'] },
+  e: [['pv', 'kc', '算一次就存'], ['nw', 'at', 'Q'], ['kc', 'at', '讀舊 K、V'], ['nw', 'kc', '補上新 K、V', { bend: 40 }], ['kc', 'gq', '', { dash: 1 }]],
+  s: [
+    { c: '生成第 n+1 個 token 時，它要跟前面<b>所有</b> token 做 attention，需要它們的 K 和 V。', on: ['pv', 'nw'] },
+    { c: '舊 token 的 K、V 不會變，算一次就存起來——這就是 <b>KV Cache</b>。', on: ['kc'], pk: [['pv>kc', 'K, V', 'm']] },
+    { c: '新 token 只算自己的 Q、K、V，舊的直接從 Cache 讀，速度大幅提升。', ok: ['at'], pk: [['nw>at', 'Q', 'h'], ['kc>at', 'K, V', 'm', { dl: 400 }], ['nw>kc', '新 K, V', 'h', { dl: 900 }]] },
+    { c: '代價：Cache 大小 ∝ 層數 × 序列長度 × 頭數。長 Context 時，<b>記憶體</b>比算力先成為瓶頸。', bad: ['kc'], set: { kc: 'KV Cache\n越長越大\n(吃滿 GPU 記憶體)' } },
+    { c: '所以新架構都在省 KV：GQA 讓多個 Query 頭共用一組 K/V；MLA（DeepSeek）把 K/V 壓成低維向量再存。', ok: ['gq'], set: { kc: 'KV Cache\n每層存 K、V\n(在 GPU 記憶體)' } }] });
+})();
 // ================= AI 底層原理：介面 =================
 (() => {
   const root = document.getElementById('aiRoot');
@@ -1434,6 +1825,7 @@ table.ai-t code, table.ai-heat td { white-space: nowrap; }
     document.querySelectorAll('#aiSide button').forEach(b => b.setAttribute('aria-current', b.dataset.id === t.id));
     $q('aiPick').value = t.id;
     $q('aiBody').innerHTML = `<span class="sec">${SECS.find(s => s[0] === t.sec)[1]} · ${cur + 1} / ${T.length}</span><h2>${esc(t.title)}</h2>` + md(t.h);
+    if (window.HSVIZ && window.AIVIZ && AIVIZ.D[t.id]) { const h2 = $q('aiBody').querySelector('h2'); h2.insertAdjacentHTML('afterend', '<h3 class="hv-t">一圖看懂<span>逐步動畫，可播放或一步步看</span></h3><div class="hv-host"></div>'); HSVIZ.render($q('aiBody').querySelector('.hv-host'), t.id, AIVIZ.D); }
     const dm = $q('aiDemo'), fresh = dm.cloneNode(false); dm.replaceWith(fresh);
     if (t.demo && DEMOS[t.demo]) { fresh.hidden = false; fresh.innerHTML = `<h3 class="ai-sech">${DEMO_T[t.demo]}</h3><div></div>`; DEMOS[t.demo](fresh.lastChild); }
     else fresh.hidden = true;
