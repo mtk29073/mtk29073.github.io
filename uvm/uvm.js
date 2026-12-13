@@ -5514,6 +5514,414 @@ c: String.raw`// 100 天後的自我檢查清單——能不看資料寫出這�
 //
 // 祝驗證順利，願你的 regression 永遠全綠！`}
 );
+// ================= 硬體安全：一圖看懂（逐步動畫圖解引擎） =================
+// 圖資料：V.add(id, { h: 高, n: {節點: [x, y, w, h, '文字\n第二行', 種類]}, e: [[起, 迄, '標籤', {bend, lo:[dx,dy]}]], s: [{ c: 說明, on, ok, bad, set, pk: [['a>b', '標籤', 色, {stop, rev, dl}]] }] })
+// 種類：sec 安全 / ns 非安全 / hw 硬體 / key 金鑰 / atk 攻擊 / mem 記憶體 / plain；封包色：s d k a h m
+(() => {
+  const V = window.HSVIZ = window.HSVIZ || {};
+  const D = V.D = V.D || {};
+  V.add = (id, sp) => { D[id] = sp; };
+  const COL = { sec: '#16a34a', ns: '#2563eb', hw: '#7c3aed', key: '#d97706', atk: '#dc2626', mem: '#0891b2', plain: '#64748b' };
+  const PKC = { s: '#16a34a', d: '#2563eb', k: '#d97706', a: '#dc2626', h: '#7c3aed', m: '#0891b2' };
+  const SVG = 'http://www.w3.org/2000/svg';
+  const mk = (tag, at, par) => { const e = document.createElementNS(SVG, tag); for (const k in at) e.setAttribute(k, at[k]); if (par) par.appendChild(e); return e; };
+  const f1 = p => p.map(v => v.toFixed(1)).join(',');
+  const reduce = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // 從節點中心往目標點射線，取與矩形邊界（外擴 4px）的交點
+  function clip(n, tx, ty) {
+    const cx = n[0] + n[2] / 2, cy = n[1] + n[3] / 2, dx = tx - cx, dy = ty - cy;
+    if (!dx && !dy) return [cx, cy];
+    const sx = dx ? (n[2] / 2 + 4) / Math.abs(dx) : Infinity, sy = dy ? (n[3] / 2 + 4) / Math.abs(dy) : Infinity, s = Math.min(sx, sy);
+    return [cx + dx * s, cy + dy * s];
+  }
+  function geo(sp, e) {
+    const A = sp.n[e[0]], B = sp.n[e[1]], o = e[3] || {};
+    const ac = [A[0] + A[2] / 2, A[1] + A[3] / 2], bc = [B[0] + B[2] / 2, B[1] + B[3] / 2];
+    let c = null;
+    if (o.bend) { const dx = bc[0] - ac[0], dy = bc[1] - ac[1], L = Math.hypot(dx, dy) || 1; c = [(ac[0] + bc[0]) / 2 - dy / L * o.bend, (ac[1] + bc[1]) / 2 + dx / L * o.bend]; }
+    const p1 = clip(A, ...(c || bc)), p2 = clip(B, ...(c || ac));
+    const d = c ? `M${f1(p1)} Q${f1(c)} ${f1(p2)}` : `M${f1(p1)} L${f1(p2)}`;
+    const lp = c ? [0.25 * p1[0] + 0.5 * c[0] + 0.25 * p2[0], 0.25 * p1[1] + 0.5 * c[1] + 0.25 * p2[1]] : [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+    if (o.lo) { lp[0] += o.lo[0]; lp[1] += o.lo[1]; }
+    return { d, lp };
+  }
+  function setText(te, x, cy, str) {
+    te.textContent = '';
+    const L = String(str).split('\n');
+    L.forEach((s, i) => { const t = mk('tspan', { x, y: (cy + (i - (L.length - 1) / 2) * 16).toFixed(1) }, te); t.textContent = s; });
+  }
+
+  let UID = 0;
+  V.render = (host, id0, store) => {
+    const sp = (store || D)[id0]; if (!sp) return false;
+    const id = 'u' + (++UID);
+    const W = sp.w || 640, H = sp.h || 280, S = sp.s;
+    host.innerHTML = `<div class="hv"><div class="hv-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="逐步動畫圖解"></svg></div><div class="hv-hint">← 圖較寬，可左右滑動 →</div>
+<div class="hv-cap" aria-live="polite"></div>
+<div class="hv-ctl"><button type="button" class="b sm" data-a="prev">◀ 上一步</button><button type="button" class="b sm hv-play" data-a="play">▶ 播放</button><button type="button" class="b sm" data-a="next">下一步 ▶</button><span class="hv-dots">${S.map((_, i) => `<button type="button" data-i="${i}" aria-label="第 ${i + 1} 步"></button>`).join('')}</span></div></div>`;
+    const svg = host.querySelector('svg'), cap = host.querySelector('.hv-cap'), playB = host.querySelector('.hv-play');
+    const defs = mk('defs', {}, svg);
+    [['n', 'var(--muted)'], ['on', 'var(--accent)'], ['bad', '#dc2626']].forEach(([k, c]) => {
+      const m = mk('marker', { id: `hvm-${id}-${k}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+      mk('path', { d: 'M0,0 L10,5 L0,10 z', style: `fill:${c}` }, m);
+    });
+    const gE = mk('g', {}, svg), gN = mk('g', {}, svg), gP = mk('g', {}, svg);
+    const EL = {}, NL = {}, EG = {};
+    (sp.e || []).forEach(e => {
+      const key = e[0] + '>' + e[1], g = geo(sp, e), o = e[3] || {};
+      const grp = mk('g', { class: 'eg' + (o.dash ? ' dash' : '') }, gE);
+      const p = mk('path', { d: g.d, 'marker-end': `url(#hvm-${id}-n)`, 'data-m': `hvm-${id}` }, grp);
+      if (o.both) p.setAttribute('marker-start', `url(#hvm-${id}-n)`);
+      if (e[2]) { const t = mk('text', { x: g.lp[0].toFixed(1), y: g.lp[1].toFixed(1) }, grp); t.textContent = e[2]; }
+      EL[key] = grp; EG[key] = p;
+    });
+    for (const k in sp.n) {
+      const n = sp.n[k], c = COL[n[5]] || COL.plain;
+      const grp = mk('g', { class: 'nd', style: `--c:${c}` }, gN);
+      const box = n[6] === 'top';   // 容器：標籤放左上角
+      if (box) grp.classList.add('box');
+      mk('rect', { x: n[0], y: n[1], width: n[2], height: n[3], rx: 6, fill: c, 'fill-opacity': box ? 0.05 : 0.13, stroke: c, class: 'b' }, grp);
+      const te = mk('text', {}, grp); grp._t = te; grp._s = null;
+      NL[k] = grp;
+    }
+    let i = 0, playing = false, timer = 0, raf = 0;
+    const alive = () => host.isConnected && svg.isConnected;
+    function stop() { playing = false; clearTimeout(timer); playB.textContent = '▶ 播放'; }
+    function packets(list) {
+      cancelAnimationFrame(raf); gP.textContent = '';
+      if (!list || !list.length) return;
+      const R = reduce(), dur = 1100, t0 = performance.now();
+      const items = list.map(([ek, lab, col, o = {}]) => {
+        const path = EG[ek]; if (!path) return null;
+        const L = path.getTotalLength(), c = PKC[col || 'h'] || col;
+        const g = mk('g', { class: 'pk' }, gP);
+        mk('circle', { r: 6.5, fill: c }, g);
+        const t = mk('text', { y: -13 }, g); t.textContent = lab || '';
+        return { g, path, L, o, end: o.stop ?? 1, x: null };
+      }).filter(Boolean);
+      function frame(now) {
+        if (!alive()) return;
+        let more = false;
+        items.forEach(it => {
+          let u = R ? 1 : Math.max(0, Math.min(1, (now - t0 - (it.o.dl || 0)) / dur));
+          if (u < 1) more = true;
+          const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          let s = e * it.end; if (it.o.rev) s = 1 - s;
+          const P = it.path.getPointAtLength(s * it.L);
+          it.g.setAttribute('transform', `translate(${P.x.toFixed(1)},${P.y.toFixed(1)})`);
+          it.g.style.opacity = (now - t0 - (it.o.dl || 0)) < 0 && !R ? 0 : 1;
+          if (u >= 1 && it.end < 1 && !it.x) { it.x = mk('text', { class: 'pkx', x: P.x.toFixed(1), y: (P.y + 1).toFixed(1) }, gP); it.x.textContent = '✕'; }
+        });
+        if (more) raf = requestAnimationFrame(frame);
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    function go(k, auto) {
+      if (!alive()) return stop();
+      i = Math.max(0, Math.min(S.length - 1, k)); const st = S[i];
+      const lab = {}; for (const kk in sp.n) lab[kk] = sp.n[kk][4];
+      for (let j = 0; j <= i; j++) Object.assign(lab, S[j].set || {});
+      const has = (arr, kk) => !!(arr && arr.includes(kk));
+      for (const kk in NL) {
+        const g = NL[kk], n = sp.n[kk];
+        g.classList.toggle('on', has(st.on, kk)); g.classList.toggle('ok', has(st.ok, kk)); g.classList.toggle('bad', has(st.bad, kk));
+        if (g._s !== lab[kk]) { if (n[6] === 'top') setText(g._t, n[0] + 10, n[1] + 14, lab[kk]); else setText(g._t, n[0] + n[2] / 2, n[1] + n[3] / 2, lab[kk]); g._s = lab[kk]; }
+      }
+      const pkE = new Set((st.pk || []).map(p => p[0]));
+      for (const kk in EL) {
+        const on = has(st.on, kk) || pkE.has(kk), bad = has(st.bad, kk);
+        EL[kk].classList.toggle('on', on); EL[kk].classList.toggle('bad', bad);
+        EG[kk].setAttribute('marker-end', `url(#hvm-${id}-${bad ? 'bad' : on ? 'on' : 'n'})`);
+        if (EG[kk].hasAttribute('marker-start')) EG[kk].setAttribute('marker-start', `url(#hvm-${id}-${bad ? 'bad' : on ? 'on' : 'n'})`);
+      }
+      cap.innerHTML = `<b class="hv-n">${i + 1} / ${S.length}</b>${st.c}`;
+      host.querySelectorAll('.hv-dots button').forEach((b, j) => b.classList.toggle('on', j === i));
+      host.querySelector('[data-a=prev]').disabled = i === 0; host.querySelector('[data-a=next]').disabled = i === S.length - 1;
+      packets(st.pk);
+      const wrap = host.querySelector('.hv-wrap');
+      if (wrap.scrollWidth > wrap.clientWidth + 4) {   // 窄螢幕：把這一步的重點捲進畫面
+        let fk = [].concat(st.bad || [], st.ok || [], st.on || []).find(x => sp.n[x]);
+        if (!fk && st.pk && st.pk[0]) { const pr = st.pk[st.pk.length - 1]; const ab = pr[0].split('>'); fk = pr[3] && pr[3].rev ? ab[0] : ab[1]; }
+        if (fk) { const n = sp.n[fk], sc = svg.clientWidth / W; wrap.scrollTo({ left: (n[0] + n[2] / 2) * sc - wrap.clientWidth / 2, behavior: reduce() ? 'auto' : 'smooth' }); }
+      }
+      clearTimeout(timer);
+      if (playing) { if (i < S.length - 1) timer = setTimeout(() => go(i + 1, true), sp.dt || 3800); else timer = setTimeout(stop, 1600); }
+    }
+    host.querySelector('.hv-ctl').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.i != null) { stop(); go(+b.dataset.i); return; }
+      const a = b.dataset.a;
+      if (a === 'prev') { stop(); go(i - 1); }
+      else if (a === 'next') { stop(); go(i + 1); }
+      else if (a === 'play') { if (playing) stop(); else { playing = true; playB.textContent = '⏸ 暫停'; go(i === S.length - 1 ? 0 : i + 1); } }
+    });
+    go(0);
+    return true;
+  };
+
+  if (document.getElementById('hv-css')) return;
+  const css = document.createElement('style'); css.id = 'hv-css';
+  css.textContent = `
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv { display: flex; flex-direction: column; gap: 6px; width: 70%; margin: 6px auto 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel); }
+@media (max-width: 900px) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv { width: 100%; } }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-t { margin: 0; font: 600 0.88rem var(--sans); justify-content: center; display: flex; gap: 8px; align-items: center; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-t span { font: 0.75rem var(--sans); color: var(--muted); font-weight: 400; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-wrap { overflow-x: auto; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-hint { display: none; font-size: 0.75rem; color: var(--muted); text-align: center; margin-top: -4px; }
+@media (max-width: 600px) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv-hint { display: block; } :is(#hsRoot, #aiRoot, #uvmRoot) .hv svg { min-width: 500px; } }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv svg { display: block; width: 100%; min-width: 540px; height: auto; font-family: var(--sans); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd rect { stroke-width: 1.2; transition: stroke-width .25s, filter .25s; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd text { fill: var(--fg); font-size: 13px; text-anchor: middle; dominant-baseline: central; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.box text { text-anchor: start; font-weight: 600; font-size: 12px; fill: var(--muted); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.box rect { stroke-dasharray: 5 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.on rect { stroke-width: 2.2; filter: drop-shadow(0 0 4px var(--c)); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.ok rect { stroke: #16a34a; stroke-width: 2.2; filter: drop-shadow(0 0 4px #16a34a); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.bad rect { stroke: #dc2626; stroke-width: 2.2; filter: drop-shadow(0 0 4px #dc2626); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.bad text { font-weight: 600; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg path { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .5; transition: opacity .25s; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.dash path { stroke-dasharray: 5 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.on path { stroke: var(--accent); stroke-width: 2; opacity: 1; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.bad path { stroke: #dc2626; stroke-width: 2; opacity: 1; stroke-dasharray: 6 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg text, :is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk text { font-size: 11.5px; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg text { fill: var(--muted); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.on text { fill: var(--fg); font-weight: 600; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk circle { stroke: var(--panel); stroke-width: 2; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk text { fill: var(--fg); font-weight: 600; font-size: 12px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pkx { fill: #dc2626; font: 700 22px var(--sans); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap { min-height: 3.2em; font-size: 0.84rem; line-height: 1.6; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--well); border-radius: 6px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap .hv-n { display: inline-block; margin-right: 8px; font: 600 0.75rem var(--mono); color: var(--accent); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap code { font: 0.86em var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-ctl { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-ctl .b { font-size: 0.78rem; padding: 2px 8px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots { display: flex; gap: 5px; margin-left: auto; flex-wrap: wrap; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots button { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line); background: var(--well); padding: 0; cursor: pointer; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots button.on { background: var(--accent); border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd rect, :is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg path { transition: none; } }
+`;
+  document.head.appendChild(css);
+})();
+// ================= 100 天學 UVM：方塊圖（逐步動畫；引擎共用 hs_viz.js） =================
+// 顏色語意：hw UVM 元件 / sec DUT / mem 交易與資料 / key 設定、factory / ns test 與 top / atk 錯誤 / plain 其他；第 7 欄 'top' = 容器
+(() => {
+  const V = window.UVMVIZ = window.UVMVIZ || { D: {} };
+  const A = (day, sp) => { V.D['d' + day] = sp; };
+
+  A(1, { h: 290, n: {
+    gen: [20, 30, 130, 55, 'Stimulus\n受限隨機產生', 'mem'], drv: [190, 30, 120, 55, 'Driver\n轉成訊號', 'hw'], dut: [350, 30, 110, 55, 'DUT', 'sec'],
+    mon: [500, 30, 120, 55, 'Monitor\n觀察輸出', 'hw'], ref: [190, 200, 120, 55, 'Reference\nModel', 'hw'], sb: [500, 200, 120, 55, 'Scoreboard\n自動比對', 'hw'],
+    cov: [350, 120, 110, 50, 'Coverage\n測到哪了', 'key'] },
+  e: [['gen', 'drv'], ['drv', 'dut'], ['dut', 'mon'], ['mon', 'sb', '實際值'], ['gen', 'ref', '同一筆輸入'], ['ref', 'sb', '預期值'], ['mon', 'cov']],
+  s: [
+    { c: '現代驗證三個關鍵：<b>受限隨機</b>產生輸入、<b>自我檢查</b>、<b>覆蓋率導向</b>。UVM 就是把這三件事標準化的框架。', on: ['gen', 'sb', 'cov'] },
+    { c: '亂數產生的交易經 Driver 轉成腳位訊號，打進 DUT。', pk: [['gen>drv', 'tr', 'm'], ['drv>dut', '訊號', 'h', { dl: 700 }]] },
+    { c: 'Monitor 只看不動，把 DUT 的輸出重建成交易送給 Scoreboard。', pk: [['dut>mon', '訊號', 's'], ['mon>sb', 'actual', 'm', { dl: 700 }]] },
+    { c: '同一筆輸入也送進參考模型算出預期值，Scoreboard 自動比對——<b>不用人看波形</b>。', ok: ['sb'], pk: [['gen>ref', 'tr', 'm'], ['ref>sb', 'expected', 'm', { dl: 700 }]] },
+    { c: 'Coverage 統計「哪些情況已經測過」，決定什麼時候算測夠了，而不是「跑了多少 test」。', on: ['cov'], pk: [['mon>cov', 'sample', 'k']] }] });
+
+  A(5, { h: 270, n: {
+    a: [20, 50, 120, 50, 'handle a', 'ns'], b: [20, 175, 120, 50, 'handle b', 'ns'],
+    o1: [300, 40, 180, 70, '物件 #1\naddr = 5', 'mem'], o2: [300, 170, 180, 70, '物件 #2\naddr = 0', 'mem'], gc: [520, 40, 100, 70, '沒人指向\n→ 自動回收', 'plain'] },
+  e: [['a', 'o1'], ['b', 'o1'], ['b', 'o2'], ['o1', 'gc', '', { dash: 1 }]],
+  s: [
+    { c: '<code>a = new();</code>：handle 是「指向物件的遙控器」，物件本身在別處。', ok: ['a>o1'], on: ['o1'] },
+    { c: '<code>b = a;</code> 只複製遙控器，<b>沒有產生新物件</b>：a、b 指向同一個物件。', on: ['a>o1', 'b>o1'] },
+    { c: '<code>b.addr = 9;</code> → 從 a 看也變成 9。Monitor 重複用同一個物件送交易，Scoreboard 佇列每筆都會變成最後一筆，就是這個原因。', bad: ['o1'], on: ['b>o1'], set: { o1: '物件 #1\naddr = 9' } },
+    { c: '<code>b = new();</code>：b 改指向新物件，a 不受影響。要獨立副本就 new 一個或用 <code>clone()</code>。', on: ['b>o2', 'a>o1'] },
+    { c: '<code>a = null;</code>：沒有 handle 指向物件 #1，SystemVerilog 會自動回收，不用 free。', on: ['gc'], set: { o1: '物件 #1\n(無人指向)' } }] });
+
+  A(14, { h: 290, n: {
+    top: [20, 115, 130, 60, 'tb_top\n(module)', 'ns'], ifc: [230, 115, 140, 60, 'interface\napb_if', 'sec'], dut: [460, 115, 160, 60, 'DUT', 'sec'],
+    db: [230, 225, 140, 50, 'uvm_config_db', 'key'], drv: [460, 225, 160, 50, 'Driver（class）\nvirtual apb_if vif', 'hw'], cl: [460, 20, 160, 55, 'class 不能直接\n摸 module 的訊號', 'plain'] },
+  e: [['top', 'ifc', '實例化'], ['ifc', 'dut', '接腳位'], ['top', 'db', 'set(vif)', { bend: -30 }], ['db', 'drv', 'get(vif)'], ['drv', 'ifc', 'vif.psel <= 1']],
+  s: [
+    { c: 'class 是動態建立的物件，無法直接寫 module 裡的訊號。橋樑就是 <b>virtual interface</b>（指向 interface 實例的 handle）。', on: ['cl'] },
+    { c: 'tb_top 實例化 interface，並把它接到 DUT 腳位上。', on: ['ifc'], pk: [['top>ifc', '', 'd'], ['ifc>dut', '', 's', { dl: 600 }]] },
+    { c: 'tb_top 在 <code>initial</code> 裡把 interface 放進 config_db。', on: ['db'], pk: [['top>db', 'vif', 'k']] },
+    { c: 'Driver 在 build_phase 用 <code>config_db::get</code> 拿到 vif；拿不到要立刻 <code>uvm_fatal</code>。', on: ['drv'], pk: [['db>drv', 'vif', 'k']] },
+    { c: '之後 Driver 透過 vif 驅動訊號，訊號經 interface 到達 DUT。', ok: ['dut'], pk: [['drv>ifc', 'psel=1', 'h'], ['ifc>dut', '', 's', { dl: 700 }]] }] });
+
+  A(15, { h: 260, n: {
+    g: [20, 90, 140, 70, 'Generator\n(一個 thread)', 'hw'], mb: [230, 80, 180, 90, 'mailbox\n[ ]', 'mem'], d: [480, 90, 140, 70, 'Driver\n(另一個 thread)', 'hw'],
+    n1: [20, 200, 600, 45, 'fork … join_none 讓兩個 thread 同時跑；mailbox 負責安全地傳遞交易', 'plain'] },
+  e: [['g', 'mb', 'put()'], ['mb', 'd', 'get()']],
+  s: [
+    { c: '兩個平行執行的 thread 要傳資料：用 <b>mailbox</b>（有號誌保護的佇列）。', on: ['mb'] },
+    { c: 'Generator <code>put()</code> 三筆交易。', pk: [['g>mb', 'tr1', 'm'], ['g>mb', 'tr2', 'm', { dl: 500 }], ['g>mb', 'tr3', 'm', { dl: 1000 }]], set: { mb: 'mailbox\n[tr3][tr2][tr1]' } },
+    { c: 'Driver <code>get()</code> 取出最早的一筆（FIFO）。', pk: [['mb>d', 'tr1', 'm']], set: { mb: 'mailbox\n[tr3][tr2]' } },
+    { c: '空的時候 <code>get()</code> 會<b>阻塞等待</b>；有大小限制的 mailbox 滿了 <code>put()</code> 也會等——兩邊自然同步。', on: ['d'], set: { mb: 'mailbox\n[ ]（空 → get 等待）' } },
+    { c: 'UVM 裡這個角色由 sequencer ↔ driver 的 TLM 連線取代，概念完全一樣。', on: ['g', 'd'], set: { mb: 'mailbox\n[ ]' } }] });
+
+  A(17, { h: 300, n: {
+    rt: [240, 15, 160, 40, 'uvm_root (uvm_top)', 'plain'], t: [240, 80, 160, 40, 'uvm_test_top', 'ns'], env: [240, 145, 160, 40, 'env', 'hw'],
+    agt: [110, 215, 130, 40, 'agt', 'hw'], sb: [400, 215, 130, 40, 'scb', 'hw'],
+    sq: [15, 255, 85, 38, 'sqr', 'hw'], dr: [110, 255, 85, 38, 'drv', 'hw'], mo: [205, 255, 85, 38, 'mon', 'hw'],
+    tr: [500, 80, 125, 70, 'transaction\n(uvm_object)\n不在樹裡', 'mem'] },
+  e: [['rt', 't'], ['t', 'env'], ['env', 'agt'], ['env', 'sb'], ['agt', 'sq'], ['agt', 'dr'], ['agt', 'mo']],
+  s: [
+    { c: '<b>uvm_component</b> 在 build 時建立、整個模擬都存在，彼此形成一棵<b>元件樹</b>。', on: ['rt', 't', 'env', 'agt', 'sb'] },
+    { c: '每個元件都有 parent，名字串起來就是完整路徑，例如 <code>uvm_test_top.env.agt.drv</code>。config_db 和 factory override 都用這個路徑。', on: ['t', 'env', 'agt', 'dr', 't>env', 'env>agt', 'agt>dr'] },
+    { c: 'Component 有 phase（build、connect、run…）；Object 沒有。', on: ['sq', 'dr', 'mo'] },
+    { c: '<b>uvm_object</b>（交易、sequence、設定物件）隨用隨建、用完就丟，<b>不掛在樹上</b>。', ok: ['tr'] }] });
+
+  A(19, { h: 290, n: {
+    t: [20, 25, 190, 60, 'err_test.build_phase\nset_type_override', 'ns'], f: [260, 25, 180, 60, 'Factory 對照表\nmy_drv → err_drv', 'key'],
+    ag: [20, 150, 190, 65, 'agent.build_phase\nmy_drv::type_id::\ncreate("drv", this)', 'hw'],
+    a: [480, 120, 140, 50, 'my_drv', 'hw'], b: [480, 210, 140, 55, 'err_drv\n(注入錯誤版)', 'atk'] },
+  e: [['t', 'f', '登記'], ['ag', 'f', '我要 my_drv'], ['f', 'a'], ['f', 'b']],
+  s: [
+    { c: '平常：agent 用 <code>type_id::create</code> 向 factory 要一個 my_drv，factory 就給 my_drv。', ok: ['a'], pk: [['ag>f', 'create', 'h'], ['f>a', 'new', 'h', { dl: 700 }]], set: { f: 'Factory 對照表\n(無 override)' } },
+    { c: '錯誤注入測試在 build_phase <b>先</b>登記 override：以後要 my_drv 一律給 err_drv。', on: ['f'], pk: [['t>f', 'override', 'k']], set: { f: 'Factory 對照表\nmy_drv → err_drv' } },
+    { c: '同一行 create 程式碼，現在拿到的是 err_drv——<b>環境原始碼一行都沒改</b>。', bad: ['b'], pk: [['ag>f', 'create', 'h'], ['f>b', 'new', 'a', { dl: 700 }]] },
+    { c: '前提：一定要用 <code>type_id::create</code>，直接 <code>new()</code> 就繞過 factory；override 也必須在目標被 create 之前設定。', on: ['ag'] }] });
+
+  A(20, { h: 250, n: {
+    b: [10, 40, 64, 55, 'build', 'hw'], c: [80, 40, 64, 55, 'connect', 'hw'], e: [150, 40, 64, 55, 'end_of_\nelab', 'plain'], s: [220, 40, 64, 55, 'start_of_\nsim', 'plain'],
+    r: [290, 40, 64, 55, 'run', 'sec'], x: [360, 40, 64, 55, 'extract', 'plain'], k: [430, 40, 64, 55, 'check', 'plain'], p: [500, 40, 64, 55, 'report', 'plain'], f: [570, 40, 60, 55, 'final', 'plain'],
+    n1: [10, 140, 280, 70, '不耗時（function）\n建立、連線、檢查架構', 'key'], n2: [290, 140, 64, 70, '耗時\ntask', 'sec'], n3: [360, 140, 270, 70, '不耗時（function）\n收集結果、比對、報告', 'key'] },
+  e: [['b', 'c'], ['c', 'e'], ['e', 's'], ['s', 'r'], ['r', 'x'], ['x', 'k'], ['k', 'p'], ['p', 'f']],
+  s: [
+    { c: '所有元件<b>一起</b>依序走過這些 phase，前一個 phase 全部元件都做完，才進下一個。', on: ['b', 'r', 'f'] },
+    { c: '<b>build</b>：由上而下（test → env → agent）建立子元件，因為父元件要先存在、先設定 config。', on: ['b', 'n1'] },
+    { c: '<b>connect</b>：由下而上把 TLM port 接起來；end_of_elaboration 適合印出拓撲檢查。', on: ['c', 'e'], pk: [['b>c', '', 'h'], ['c>e', '', 'h', { dl: 500 }]] },
+    { c: '<b>run</b> 是唯一會消耗模擬時間的 phase，所有元件的 run_phase 平行執行，由 objection 決定何時結束。', ok: ['r'], on: ['n2'], pk: [['s>r', '', 's']] },
+    { c: '時間停止後：extract → check → report 收集結果、判斷 pass/fail、印報告。', on: ['x', 'k', 'p', 'n3'], pk: [['r>x', '', 'h'], ['x>k', '', 'h', { dl: 400 }], ['k>p', '', 'h', { dl: 800 }], ['p>f', '', 'h', { dl: 1200 }]] }] });
+
+  A(22, { h: 270, n: {
+    t: [20, 30, 170, 55, 'test.run_phase', 'ns'], sq: [20, 175, 170, 55, 'sequence 跑 100 筆', 'mem'],
+    cn: [260, 100, 150, 70, 'objection 計數\n= 0', 'key'], ph: [470, 100, 150, 70, 'run_phase\n結束？', 'plain'] },
+  e: [['t', 'cn', 'raise'], ['t', 'sq', 'start', { bend: 30 }], ['sq', 't', '完成', { bend: 30 }], ['cn', 'ph']],
+  s: [
+    { c: 'run_phase 什麼時候結束？UVM 看的是 <b>objection 計數</b>：所有人都放下（歸零）才結束。', on: ['cn'] },
+    { c: 'test 開始時 <code>raise_objection</code> → 計數 = 1，run_phase 不會結束。', on: ['cn'], pk: [['t>cn', 'raise', 'k']], set: { cn: 'objection 計數\n= 1', ph: 'run_phase\n繼續' } },
+    { c: '啟動 sequence，跑完所有交易（這段時間模擬時間在前進）。', pk: [['t>sq', 'start', 'd'], ['sq>t', 'done', 'm', { dl: 1100 }]] },
+    { c: '<code>drop_objection</code> → 計數歸零 → run_phase 結束，進入 extract / check / report。', ok: ['ph'], pk: [['t>cn', 'drop', 'k'], ['cn>ph', '0', 's', { dl: 700 }]], set: { cn: 'objection 計數\n= 0', ph: 'run_phase\n結束 ✓' } },
+    { c: '常見錯誤：忘了 raise → 時間 0 就結束，什麼都沒跑；忘了 drop → 永遠不結束，直到 timeout。', bad: ['cn'], set: { ph: '0 ns 結束 / 卡死' } }] });
+
+  A(26, { h: 290, n: {
+    t: [20, 25, 230, 60, 'test\nset(this, "env.agt*", "is_active", PASSIVE)', 'ns'],
+    tb: [20, 205, 230, 60, 'tb_top\nset(null, "*", "vif", apb_if)', 'ns'],
+    db: [300, 110, 150, 75, 'uvm_config_db\n(路徑, 名稱) → 值', 'key'],
+    ag: [490, 25, 135, 60, 'env.agt\nget("is_active")', 'hw'], dr: [490, 205, 135, 60, 'env.agt.drv\nget("vif")', 'hw'] },
+  e: [['t', 'db', 'set'], ['tb', 'db', 'set'], ['db', 'ag', 'get'], ['db', 'dr', 'get']],
+  s: [
+    { c: 'config_db 是一個全域的「布告欄」：誰在哪個<b>路徑範圍</b>下放了什麼名字的值。', on: ['db'] },
+    { c: '上層在 build_phase 先 set：test 指定 agent 為 PASSIVE；tb_top 放 virtual interface。', pk: [['t>db', 'PASSIVE', 'k'], ['tb>db', 'vif', 'k', { dl: 500 }]] },
+    { c: '下層在自己的 build_phase get：路徑符合（萬用字元 <code>env.agt*</code>）且名稱相同才拿得到。', ok: ['ag', 'dr'], pk: [['db>ag', 'PASSIVE', 'k'], ['db>dr', 'vif', 'k', { dl: 500 }]] },
+    { c: '因為 build 是由上而下，上層的 set 一定發生在下層 get 之前。兩層都 set 時，<b>上層的優先</b>。', on: ['t'] },
+    { c: '最常見的 bug：名稱或路徑打錯 → get 回傳 0。一定要檢查回傳值，並用 <code>+UVM_CONFIG_DB_TRACE</code> 除錯。', bad: ['dr'], set: { dr: 'env.agt.drv\nget("vfi") ✗' } }] });
+
+  A(35, { h: 300, n: {
+    t: [10, 10, 500, 280, 'test', 'ns', 'top'], env: [25, 40, 470, 240, 'env', 'hw', 'top'], ag: [40, 70, 300, 195, 'agent (active)', 'hw', 'top'],
+    sq: [55, 105, 110, 50, 'sequencer', 'hw'], dr: [215, 105, 110, 50, 'driver', 'hw'], mo: [215, 195, 110, 50, 'monitor', 'hw'],
+    sb: [365, 210, 115, 50, 'scoreboard', 'hw'], dut: [540, 60, 90, 200, 'DUT\n(經 vif)', 'sec'], sqx: [55, 195, 110, 50, 'sequence', 'mem'] },
+  e: [['sqx', 'sq', 'start'], ['sq', 'dr', 'item'], ['dr', 'dut'], ['dut', 'mo'], ['mo', 'sb', 'ap']],
+  s: [
+    { c: '一個完整 UVM 環境的骨架：<b>test 包 env，env 包 agent 與 scoreboard</b>，agent 裡有 sequencer、driver、monitor。', on: ['t', 'env', 'ag'] },
+    { c: 'test 選擇要跑哪個 sequence，在 sequencer 上啟動。', on: ['sqx'], pk: [['sqx>sq', 'start', 'm']] },
+    { c: 'sequencer 把交易交給 driver，driver 經 virtual interface 驅動 DUT。', pk: [['sq>dr', 'tr', 'm'], ['dr>dut', '訊號', 'h', { dl: 700 }]] },
+    { c: 'monitor 觀察腳位、重建交易，經 analysis port 廣播給 scoreboard。', ok: ['sb'], pk: [['dut>mo', '訊號', 's'], ['mo>sb', 'tr', 'm', { dl: 700 }]] },
+    { c: '換 DUT 時大多只要換 agent；換測試情境只要換 test / sequence——這就是 UVM 的重用性。', on: ['ag', 'sqx'] }] });
+
+  A(38, { h: 280, n: {
+    sq: [20, 105, 150, 70, 'sequence\nbody()', 'mem'], sr: [245, 105, 150, 70, 'sequencer\n(仲裁)', 'hw'], dr: [470, 105, 150, 70, 'driver\nrun_phase', 'hw'],
+    s1: [20, 15, 600, 45, '時間軸：start_item → 隨機化 → finish_item → get_next_item → 驅動 → item_done', 'plain'],
+    ok: [245, 220, 150, 45, 'finish_item 返回', 'key'] },
+  e: [['sq', 'sr'], ['sr', 'dr'], ['sr', 'ok', '', { dash: 1 }]],
+  s: [
+    { c: '<code>start_item(req)</code>：向 sequencer 申請，<b>等到被仲裁選中</b>才返回。', on: ['sq', 'sr'], pk: [['sq>sr', 'request', 'm']] },
+    { c: '拿到使用權後才 <code>randomize()</code>——這樣可以根據最新狀態（例如 late randomization）決定內容。', on: ['sq'], set: { sq: 'sequence\nreq.randomize()' } },
+    { c: '<code>finish_item(req)</code>：把交易送出，然後<b>阻塞等待</b> driver 做完。', pk: [['sq>sr', 'req', 'm'], ['sr>dr', 'req', 'm', { dl: 700 }]], set: { sq: 'sequence\nfinish_item 等待中' } },
+    { c: 'driver 的 <code>get_next_item(req)</code> 拿到交易，透過 vif 驅動到 DUT。', on: ['dr'], set: { dr: 'driver\n驅動訊號中…' } },
+    { c: 'driver 呼叫 <code>item_done()</code> → finish_item 才返回，sequence 才能送下一筆。這個握手保證交易是<b>一筆一筆</b>依序進行。', ok: ['ok'], pk: [['sr>dr', 'item_done', 'h', { rev: 1 }], ['sr>ok', '', 'k', { dl: 800 }]], set: { dr: 'driver\nitem_done()', sq: 'sequence\nbody()' } }] });
+
+  A(44, { h: 280, n: {
+    dut: [20, 110, 110, 60, 'DUT', 'sec'], vif: [170, 110, 110, 60, 'vif\n(只讀)', 'sec'], mo: [320, 105, 130, 70, 'Monitor\n重建交易', 'hw'],
+    sb: [500, 25, 120, 50, 'Scoreboard', 'hw'], cv: [500, 115, 120, 50, 'Coverage', 'key'], lg: [500, 205, 120, 50, '交易記錄', 'plain'] },
+  e: [['dut', 'vif'], ['vif', 'mo', '取樣'], ['mo', 'sb', 'ap.write'], ['mo', 'cv'], ['mo', 'lg']],
+  s: [
+    { c: 'Monitor 是<b>被動</b>的：只讀訊號、不驅動任何東西，所以 passive agent 也能用它。', on: ['mo'] },
+    { c: '每個 clock 依協定取樣（例如 APB 在 PSEL && PENABLE && PREADY 時），把一連串訊號重建成一筆交易。', pk: [['dut>vif', '', 's'], ['vif>mo', 'paddr, pwdata', 's', { dl: 600 }]] },
+    { c: '每筆都要 <b>new 一個新物件</b>再送出，否則所有訂閱者拿到的是同一個 handle。', on: ['mo'], set: { mo: 'Monitor\ntr = new()' } },
+    { c: '透過 analysis port 廣播給所有訂閱者，Monitor 不需要知道有誰在聽。', ok: ['sb', 'cv', 'lg'], pk: [['mo>sb', 'tr', 'm'], ['mo>cv', 'tr', 'm'], ['mo>lg', 'tr', 'm']], set: { mo: 'Monitor\n重建交易' } }] });
+
+  A(45, { h: 280, n: {
+    a1: [10, 20, 360, 245, 'agent A：is_active = UVM_ACTIVE', 'hw', 'top'], sq: [25, 60, 105, 50, 'sequencer', 'hw'], dr: [145, 60, 105, 50, 'driver', 'hw'], mo: [145, 185, 105, 50, 'monitor', 'hw'],
+    a2: [390, 20, 240, 245, 'agent B：UVM_PASSIVE', 'plain', 'top'], mo2: [455, 185, 110, 50, 'monitor', 'hw'],
+    bus: [270, 115, 85, 50, '介面', 'sec'], bus2: [455, 70, 110, 50, '另一個介面\n(別人在驅動)', 'sec'] },
+  e: [['sq', 'dr'], ['dr', 'bus'], ['bus', 'mo'], ['bus2', 'mo2']],
+  s: [
+    { c: '<b>Active agent</b> 有 sequencer + driver + monitor：會主動產生刺激。', on: ['a1', 'sq', 'dr', 'mo'] },
+    { c: '它驅動介面，同時用自己的 monitor 觀察結果。', pk: [['sq>dr', 'tr', 'm'], ['dr>bus', '', 'h', { dl: 600 }], ['bus>mo', '', 's', { dl: 1200 }]] },
+    { c: '<b>Passive agent</b> 只建 monitor：用在介面由別人驅動時（例如子系統的內部介面，或系統層級重用）。', on: ['a2', 'mo2'], pk: [['bus2>mo2', '', 's']] },
+    { c: '在 build_phase 依 <code>get_is_active()</code> 決定要不要建 sequencer / driver。同一個 agent 類別兩種場合都能用。', on: ['a1', 'a2'] }] });
+
+  A(48, { h: 280, n: {
+    vs: [20, 110, 150, 60, 'virtual sequence\n協調整體情境', 'mem'], vq: [225, 110, 150, 60, 'virtual sequencer\n只放 handle', 'hw'],
+    s1: [440, 20, 180, 50, 'APB sequencer', 'hw'], s2: [440, 110, 180, 50, 'AXI sequencer', 'hw'], s3: [440, 200, 180, 50, 'IRQ sequencer', 'hw'] },
+  e: [['vs', 'vq'], ['vq', 's1'], ['vq', 's2'], ['vq', 's3']],
+  s: [
+    { c: '多個介面要<b>協調</b>：先用 APB 設定暫存器，再從 AXI 灌資料，最後等中斷。單一 agent 的 sequence 做不到。', on: ['s1', 's2', 's3'] },
+    { c: 'virtual sequencer 不產生交易，只持有各個真正 sequencer 的 handle（在 connect_phase 指定）。', on: ['vq'] },
+    { c: '第 1 步：在 APB sequencer 上啟動設定 sequence。', pk: [['vs>vq', '', 'm'], ['vq>s1', 'cfg_seq', 'm', { dl: 600 }]] },
+    { c: '第 2 步：fork 同時在 AXI 灌資料、在 IRQ 等中斷。', pk: [['vq>s2', 'data_seq', 'm'], ['vq>s3', 'wait_irq', 'm']] },
+    { c: 'virtual sequence 本身就是「整個測試情境的劇本」，各介面的 sequence 照樣可重用。', ok: ['vs'] }] });
+
+  A(56, { h: 270, n: {
+    pc: [20, 25, 230, 220, 'producer 元件', 'hw', 'top'], pt: [140, 110, 95, 50, 'port ▶', 'key'], pg: [35, 110, 90, 50, '產生 tr', 'mem'],
+    cc: [330, 25, 290, 220, 'consumer 容器', 'hw', 'top'], ex: [345, 110, 95, 50, '▶ export', 'key'], ic: [460, 60, 145, 160, 'consumer 子元件', 'hw', 'top'], im: [475, 110, 115, 50, '▶ imp\nput() 實作', 'sec'] },
+  e: [['pg', 'pt'], ['pt', 'ex', 'connect'], ['ex', 'im']],
+  s: [
+    { c: 'TLM 用「呼叫函式」來傳交易，取代 mailbox：誰呼叫、誰實作要分清楚。', on: ['pt', 'im'] },
+    { c: '<b>port</b>：發起呼叫的一方（「我要呼叫 put()」）。', on: ['pt'], pk: [['pg>pt', 'tr', 'm']] },
+    { c: '<b>export</b>：把呼叫往內轉交，讓外面看不到內部結構。', on: ['ex'], pk: [['pt>ex', 'put(tr)', 'k']] },
+    { c: '<b>imp</b>：真正實作 <code>put()</code> 的終點。呼叫一路傳到這裡執行。', ok: ['im'], pk: [['ex>im', 'put(tr)', 'k']] },
+    { c: '連線規則在 connect_phase：<code>port.connect(export)</code>、<code>export.connect(imp)</code>。發起端連向實作端。', on: ['pt>ex', 'ex>im'] }] });
+
+  A(59, { h: 280, n: {
+    mo: [20, 105, 150, 70, 'Monitor\nap.write(tr)', 'hw'], ap: [215, 115, 90, 50, 'analysis\nport', 'key'],
+    s1: [360, 20, 140, 50, 'Scoreboard', 'hw'], s2: [360, 115, 140, 50, 'Coverage', 'hw'], s3: [360, 210, 140, 50, '交易記錄', 'hw'], n: [520, 90, 105, 100, '0 個訂閱者\n也不會出錯', 'plain'] },
+  e: [['mo', 'ap'], ['ap', 's1'], ['ap', 's2'], ['ap', 's3']],
+  s: [
+    { c: '<b>Analysis port</b> 是一對多的廣播：一次 <code>write()</code>，所有連上的訂閱者都收到。', on: ['ap'] },
+    { c: 'Monitor 呼叫 <code>ap.write(tr)</code>。', pk: [['mo>ap', 'tr', 'm']] },
+    { c: '依序呼叫每個訂閱者的 <code>write()</code>。', ok: ['s1', 's2', 's3'], pk: [['ap>s1', 'tr', 'm'], ['ap>s2', 'tr', 'm'], ['ap>s3', 'tr', 'm']] },
+    { c: '<code>write()</code> 是 function，<b>不能耗時、不會阻塞</b>，所以 Monitor 不會被慢的訂閱者拖住。需要等待就在訂閱端接 analysis FIFO。', on: ['n'] }] });
+
+  A(63, { h: 290, n: {
+    im: [20, 30, 140, 50, '輸入端 Monitor', 'hw'], om: [20, 205, 140, 50, '輸出端 Monitor', 'hw'],
+    rm: [210, 30, 150, 50, 'Reference Model', 'hw'], eq: [410, 30, 210, 50, '預期佇列 [e3][e2][e1]', 'mem'],
+    cmp: [410, 125, 210, 60, '比對器\nin-order / out-of-order', 'key'], rp: [410, 225, 210, 50, 'check_phase：佇列要空', 'plain'] },
+  e: [['im', 'rm', 'tr'], ['rm', 'eq', 'expected'], ['om', 'cmp', 'actual'], ['eq', 'cmp'], ['cmp', 'rp']],
+  s: [
+    { c: 'Scoreboard 的經典結構：<b>預期值</b>從輸入算、<b>實際值</b>從輸出抓，兩邊對起來。', on: ['rm', 'cmp'] },
+    { c: '輸入交易送進參考模型，算出的預期結果排進佇列。', pk: [['im>rm', 'in', 'm'], ['rm>eq', 'exp', 'm', { dl: 700 }]] },
+    { c: '輸出端 Monitor 抓到實際結果，從佇列取出對應的預期值比對。', ok: ['cmp'], pk: [['om>cmp', 'act', 'm'], ['eq>cmp', 'e1', 'm']], set: { eq: '預期佇列 [e3][e2]' } },
+    { c: '不一致就 <code>uvm_error</code> 並印出兩邊內容。DUT 會亂序回應時，要用 ID / 位址當 key 做 out-of-order 比對。', bad: ['cmp'], set: { cmp: '比對器\nmismatch → uvm_error' } },
+    { c: '模擬結束時佇列裡還有東西 = DUT <b>漏了輸出</b>。在 check_phase 檢查佇列是否為空，否則會悄悄漏報。', bad: ['rp'], pk: [['cmp>rp', '', 'k']], set: { cmp: '比對器\nin-order / out-of-order', rp: 'check_phase：還剩 2 筆！' } }] });
+
+  A(71, { h: 300, n: {
+    sq: [20, 20, 190, 55, 'reg sequence\nrm.CTRL.write(5)', 'mem'], rm: [20, 120, 190, 60, 'Register Model\n(desired / mirror)', 'key'],
+    ad: [260, 120, 130, 60, 'Adapter\nreg2bus', 'hw'], ag: [440, 120, 180, 60, 'APB sequencer\n+ driver', 'hw'],
+    dut: [440, 230, 180, 50, 'DUT 暫存器', 'sec'], mo: [260, 230, 130, 50, 'Monitor', 'hw'], pr: [20, 230, 190, 50, 'Predictor\nbus2reg', 'hw'] },
+  e: [['sq', 'rm'], ['rm', 'ad'], ['ad', 'ag', 'APB tr'], ['ag', 'dut'], ['dut', 'mo'], ['mo', 'pr'], ['pr', 'rm', '更新 mirror']],
+  s: [
+    { c: 'RAL 讓測試用<b>暫存器名稱</b>操作，而不是自己拼匯流排交易：<code>rm.CTRL.write(5)</code>。', on: ['sq'], pk: [['sq>rm', 'write 5', 'm']] },
+    { c: 'Adapter 把通用的暫存器操作轉成具體的 APB 交易（reg2bus）。換匯流排只要換 Adapter。', on: ['ad'], pk: [['rm>ad', 'reg op', 'k'], ['ad>ag', 'APB tr', 'm', { dl: 700 }]] },
+    { c: 'Agent 照常把交易打到 DUT。', ok: ['dut'], pk: [['ag>dut', 'PWRITE', 'h']] },
+    { c: 'Monitor 看到匯流排交易，Predictor 用 bus2reg 反推是哪個暫存器，更新 mirror。', pk: [['dut>mo', '', 's'], ['mo>pr', 'tr', 'm', { dl: 600 }], ['pr>rm', 'CTRL=5', 'k', { dl: 1200 }]], set: { rm: 'Register Model\nmirror: CTRL = 5' } },
+    { c: '這樣就算別的 master 改了暫存器，mirror 也跟得上；之後 <code>mirror(UVM_CHECK)</code> 可以自動比對 DUT 的實際值。', on: ['rm'] }] });
+
+  A(78, { h: 270, n: {
+    sq: [20, 25, 190, 55, 'test\nCTRL.peek() / poke()', 'mem'], rm: [20, 120, 190, 60, 'Register Model\nhdl_path = "u_regs.ctrl_q"', 'key'],
+    bus: [270, 25, 150, 55, 'APB 匯流排\n(前門)', 'plain'], dut: [470, 110, 150, 80, 'DUT\nu_regs.ctrl_q', 'sec'] },
+  e: [['sq', 'rm'], ['rm', 'bus', '', { dash: 1 }], ['bus', 'dut', '', { dash: 1 }], ['rm', 'dut', 'DPI 直接讀寫訊號']],
+  s: [
+    { c: '<b>前門（front-door）</b>：走真的匯流排，耗模擬時間，會經過 DUT 的存取權限邏輯。', on: ['bus'], pk: [['rm>bus', 'APB', 'm'], ['bus>dut', '', 'm', { dl: 700 }]] },
+    { c: '<b>後門（back-door）</b>：依 hdl_path 直接讀寫 RTL 裡的正反器，<b>0 時間</b>、不經過匯流排。', ok: ['dut'], pk: [['sq>rm', 'peek', 'm'], ['rm>dut', 'peek', 'k', { dl: 600 }]] },
+    { c: '用途：快速初始化大量暫存器或記憶體、檢查前門寫入是否真的生效、讀取軟體看不到的內部狀態。', pk: [['rm>dut', 'poke', 'k']] },
+    { c: '注意：後門會<b>繞過</b> RO、W1C 等存取規則與副作用；hdl_path 寫錯要等執行時才發現。驗證存取權限本身一定要用前門。', bad: ['rm>dut'] }] });
+})();
 // ================= 100 天學 UVM：介面（左側 100 天清單 + 右側觀念講解與範例程式碼） =================
 (() => {
   const root = document.getElementById('uvmRoot');
@@ -5534,6 +5942,7 @@ c: String.raw`// 100 天後的自我檢查清單——能不看資料寫出這�
   // ---------- 樣式 ----------
   const css = document.createElement('style');
   css.textContent = `
+.uv-vz { color: var(--accent); font-size: 0.7rem; font-weight: 400; }
 #uvmRoot { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 900px) { #uvmRoot { grid-template-columns: minmax(0, 1fr); } .uv-side { display: none !important; } }
 .uv-side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 8px !important; gap: 0 !important; scrollbar-width: thin; }
@@ -5638,7 +6047,7 @@ table.uv-t th { background: var(--well); font-weight: 600; white-space: nowrap; 
   const pad = n => String(n).padStart(3, '0');
   root.innerHTML = `<div class="card uv-side" id="uvSide">${PARTS.map(([a, b, name], pi) =>
     `<details data-p="${pi}"><summary>${esc(name)}<small>${a}–${b}</small></summary>` +
-    D.slice(a - 1, b).map((d, i) => `<button type="button" data-d="${a + i}"><small>${a + i}</small><span>${esc(d.t)}</span></button>`).join('') +
+    D.slice(a - 1, b).map((d, i) => `<button type="button" data-d="${a + i}"><small>${a + i}</small><span>${esc(d.t)}${window.UVMVIZ && UVMVIZ.D['d' + (a + i)] ? '<b class="uv-vz" title="有方塊圖"> ▣</b>' : ''}</span></button>`).join('') +
     `</details>`).join('')}</div>
 <div class="uv-main">
   <div class="uv-pick"><select id="uvPick" aria-label="選擇天數">${PARTS.map(([a, b, name]) =>
@@ -5649,6 +6058,7 @@ table.uv-t th { background: var(--well); font-weight: 600; white-space: nowrap; 
     <div class="uv-prog"><i id="uvProg"></i></div>
     <div class="uv-nav"><button type="button" class="b" id="uvPrev"></button><button type="button" class="b pri" id="uvNext"></button></div>
   </div>
+  <div class="card" id="uvViz" hidden><h2>方塊圖：一步一步看</h2><div class="hv-host"></div></div>
   <div class="card"><h2>觀念講解</h2><div class="uv-body" id="uvBody"></div></div>
   <div class="card"><div class="uv-codebar"><h2>範例程式碼</h2><button type="button" class="b sm" id="uvWrap" aria-pressed="false">自動換行</button><button type="button" class="b sm" id="uvCopy">複製</button></div>
     <pre class="uv-code" id="uvCode"></pre></div>
@@ -5666,6 +6076,7 @@ table.uv-t th { background: var(--well); font-weight: 600; white-space: nowrap; 
     $q('uvTitle').innerHTML = `${esc(d.t)}<span>${esc(d.en)}</span>`;
     $q('uvProg').style.width = (n / D.length * 100) + '%';
     $q('uvBody').innerHTML = BT(d.h).replace(/<table class="uv-t">/g, '<div class="uv-tblw"><table class="uv-t">').replace(/<\/table>/g, '</table></div>');
+    { const vz = $q('uvViz'), sp = window.HSVIZ && window.UVMVIZ && UVMVIZ.D['d' + n]; vz.hidden = !sp; const host = vz.querySelector('.hv-host'); host.innerHTML = ''; if (sp) HSVIZ.render(host, 'd' + n, UVMVIZ.D); }
     const code = BT(d.c);
     $q('uvCode').innerHTML = hl(code, langOf(code));
     $q('uvCode').scrollTop = 0; $q('uvCode').scrollLeft = 0;
