@@ -170,7 +170,7 @@ body.dev-on .devnav { display: flex; }
 .themebtn:hover { background: var(--well); color: var(--fg); }
 .themebtn:focus-visible { outline: 2px solid var(--accent); }
 /* PQC、滑雪地圖、機場晃晃：滿版（不限最大寬度）；按「全螢幕」再把左側選單收起來，地圖／3D 拉高 */
-#v-pqc, #v-uvm, #v-iv, #v-qa, #v-py, #v-p4, #v-ski, #v-airport { max-width: none; }
+#v-pqc, #v-uvm, #v-iv, #v-qa, #v-py, #v-p4, #v-ai, #v-hs, #v-ski, #v-airport { max-width: none; }
 .vhead-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 body.wide-full .shell { grid-template-columns: minmax(0, 1fr); background: none; }
 body.wide-full .side { display: none; }
@@ -692,6 +692,7 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
   <div class="brand">mtk29073.github.io</div>
   <div class="sidenav" role="navigation" aria-label="主選單">
     <a href="#crypto" data-view="crypto"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>加密測試台</span></a>
+    <a href="#hs" data-view="hs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><path d="M12 9.2l2.2 1v1.7c0 1.4-.9 2.5-2.2 2.9-1.3-.4-2.2-1.5-2.2-2.9v-1.7z"/></svg><span>硬體安全</span></a>
     <a href="#soft" data-view="soft"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M9 9l-2 2 2 2M15 9l2 2-2 2"/></svg><span>軟件專屬</span></a>
     <a href="#scripts" data-view="scripts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span>Script 紀錄區</span></a>
     <a href="#todo" data-view="todo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l2 2 3-3M4 13l2 2 3-3M12 6h8M12 13h8M12 20h8M5 20h.01"/></svg><span>待辦事項</span></a>
@@ -720,6 +721,7 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
       <a href="#py" data-view="py"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h6a3 3 0 0 1 3 3v4H8a3 3 0 0 0-3 3v3"/><path d="M16 20h-6a3 3 0 0 1-3-3v-4h9a3 3 0 0 0 3-3V7"/><circle cx="10.5" cy="6.5" r=".8"/><circle cx="13.5" cy="17.5" r=".8"/></svg><span>Python 0→OOP</span></a>
       <a href="#iv" data-view="iv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M9 9.5a3 3 0 1 1 3.5 3"/><path d="M12.5 13v.5"/></svg><span>數位 IC 面試</span></a>
       <a href="#uvm" data-view="uvm"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><path d="M10 10v3a2 2 0 0 0 4 0v-3"/></svg><span>UVM 100 天</span></a>
+      <a href="#ai" data-view="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 15l1.8-6h2.4L15 15M9.8 12.5h4.4"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg><span>AI 底層原理</span></a>
     </div>
   </div>
   <div class="side-bottom"><a href="#owner" data-view="owner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>作者訊息</span></a><button type="button" class="themebtn" id="themeBtn" title="切換深色／淺色"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="themeIco" d=""/></svg><span id="themeLbl">自動</span></button></div>
@@ -1138,6 +1140,10 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
 </div>
 
 <!-- ============ 軟件專屬（需密碼） ============ -->
+<div class="view" id="v-hs" hidden>
+  <header class="vhead"><div class="vhead-row"><h1>硬體安全</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>從 Crypto Engine Owner 的角度深挖硬體資安：TrustZone 與匯流排安全屬性、Boot ROM 與信任鏈、OTP / eFuse 控制器、Key Port / Key Ladder / TRNG / AES-GCM / PKA / PQC 微架構、零化、側通道與故障注入防護、AXI / APB / DMA / Scan 安全，以及 TEE 軟體協作、應用場景與 FIPS / PSA 認證和驗證方法。每個主題說明「硬體為什麼要這樣做」，附 RTL / SVA 範例與六個互動示範。</p></header>
+  <div id="hsRoot"><p class="st">載入中…</p></div>
+</div>
 <div class="view" id="v-soft" hidden>
   <header class="vhead"><h1>軟件專屬</h1><p>需要密碼才能查看；工具內容經加密，解鎖後才在瀏覽器本機解開。</p></header>
   <div class="card vlogin" id="swLock">
@@ -1646,12 +1652,16 @@ canvas.cxcanvas { width: 100%; display: block; cursor: crosshair; touch-action: 
   <div id="qaRoot"><p class="st">載入中…</p></div>
 </div>
 <div class="view" id="v-py" hidden>
-  <header class="vhead"><div class="vhead-row"><h1>Python 從 0 到 OOP</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>從變數、流程控制、函式、檔案與模組開始，到物件導向（類別、封裝、繼承、多型、特殊方法），再用 OOP 實作課本上的資料結構（堆疊、佇列、鏈結串列、雜湊表、樹、堆積、圖、Trie、併查集）。最後兩個專題：實作 Timsort 排序與用 BFS / A* 解迷宮，都附動畫視覺化。範例程式可以直接在瀏覽器執行（Pyodide）。</p></header>
+  <header class="vhead"><div class="vhead-row"><h1>Python 從 0 到 OOP</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>從變數、流程控制、函式、檔案與模組開始，到物件導向（類別、封裝、繼承、多型、特殊方法），再用 OOP 實作課本上的資料結構（堆疊、佇列、鏈結串列、雜湊表、樹、堆積、圖、Trie、併查集）。接著兩個專題：實作 Timsort 排序與用 BFS / A* 解迷宮；最後是 LeetCode 解題技巧（雙指標、滑動窗口、快慢指標、二分、雜湊、BFS / DFS、回溯、DP、Top-K、前綴和、單調堆疊、區間、拓撲排序）。資料結構與解題模式都有動畫看板。範例程式可以直接在瀏覽器執行（Pyodide）。</p></header>
   <div id="pyRoot"><p class="st">載入中…</p></div>
 </div>
 <div class="view" id="v-p4" hidden>
   <header class="vhead"><div class="vhead-row"><h1>Perforce P4 進階</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>已有基礎者的進階手冊：版本指定、考古（annotate／describe）、格式化輸出與批次操作、CL 與 shelve 管理、reconcile／undo、workspace 對應、stream 的 merge down／copy up、integrate 與 cherry-pick，以及用 P4Python 寫自動化腳本、送出前檢查、P4V 進階功能與 IC 專案實務。附版本指定產生器與可搜尋的指令速查表。</p></header>
   <div id="p4Root"><p class="st">載入中…</p></div>
+</div>
+<div class="view" id="v-ai" hidden>
+  <header class="vhead"><div class="vhead-row"><h1>AI 底層原理</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>從「怎麼問才問得好」開始：Claude 能做什麼、容易錯什麼、做不到什麼，以及提示詞寫法。接著拆解底層原理——LLM、Token 與分詞、Embedding、注意力、Transformer、參數、Context Window、System Prompt、思維鏈與幻覺；再到應用架構 Tool、MCP、Agent、Agent Skill、RAG。最後導讀 Zachary Huang《兩小時講透大模型架構》。附分詞、抽樣、注意力、Context 預算、RAG 五個互動示範與名詞速查表。</p></header>
+  <div id="aiRoot"><p class="st">載入中…</p></div>
 </div>
 <div class="view" id="v-uvm" hidden>
   <header class="vhead"><div class="vhead-row"><h1>100 天學 UVM</h1><button type="button" class="b sm fullbtn" aria-pressed="false">⛶ 全螢幕</button></div><p>每天一個主題：觀念講解加上可以直接複製的 SystemVerilog / UVM 範例。從 SystemVerilog 物件導向開始，一路到 sequence、scoreboard、暫存器模型 RAL，最後完成一個 APB 計時器的完整驗證專案。</p></header>
@@ -3393,8 +3403,8 @@ const hexAuth = (() => {
 })();
 
 const showView = (() => {
-  const VIEWS = ['crypto', 'soft', 'scripts', 'todo', 'ski', 'airport', 'jtrans', 'jweather', 'casi', 'travel', 'owner', 'chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc', 'uvm', 'iv', 'qa', 'py', 'p4'];
-  const DEV_VIEWS = ['chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc', 'uvm', 'iv', 'qa', 'py', 'p4'];
+  const VIEWS = ['crypto', 'soft', 'scripts', 'todo', 'ski', 'airport', 'jtrans', 'jweather', 'casi', 'travel', 'owner', 'chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc', 'uvm', 'iv', 'qa', 'py', 'p4', 'ai', 'hs'];
+  const DEV_VIEWS = ['chip', 'stock', 'fin', 'level', 'jp', 'vn', 'pqc', 'uvm', 'iv', 'qa', 'py', 'p4', 'ai'];
   const links = document.querySelectorAll('.side [data-view]');
   function showView(v) {
     if (v === 'haneda') v = 'airport';
@@ -3460,7 +3470,7 @@ const showView = (() => {
   let loaded = false;
   const load = () => {
     if (loaded || $('v-p4').hidden) return; loaded = true;
-    const s = document.createElement('script'); s.src = 'p4/p4.js?v=f99247ca63';
+    const s = document.createElement('script'); s.src = 'p4/p4.js?v=587e9307c6';
     s.onerror = () => { loaded = false; $('p4Root').innerHTML = '<p class="st err">載入 p4/p4.js 失敗：請確認 p4 資料夾和網頁放在同一層。</p>'; };
     document.body.appendChild(s);
   };
@@ -3468,12 +3478,40 @@ const showView = (() => {
   load();
 })();
 
+// ===== AI 底層原理：第一次打開這一頁才載入 ai/ai.js =====
+(() => {
+  let loaded = false;
+  const load = () => {
+    if (loaded || $('v-ai').hidden) return; loaded = true;
+    const s = document.createElement('script'); s.src = 'ai/ai.js?v=c3ae8e677d';
+    s.onerror = () => { loaded = false; $('aiRoot').innerHTML = '<p class="st err">載入 ai/ai.js 失敗：請確認 ai 資料夾和網頁放在同一層。</p>'; };
+    document.body.appendChild(s);
+  };
+  document.addEventListener('viewchange', e => { if (e.detail === 'ai') load(); });
+  load();
+})();
+
+// ===== 硬體安全：第一次打開這一頁才載入 hs/hs.js =====
+(() => {
+  let loaded = false;
+  const load = () => {
+    if (loaded || $('v-hs').hidden) return; loaded = true;
+    const s = document.createElement('script'); s.src = 'hs/hs.js?v=d7ccb636d2';
+    s.onerror = () => { loaded = false; $('hsRoot').innerHTML = '<p class="st err">載入 hs/hs.js 失敗：請確認 hs 資料夾和網頁放在同一層。</p>'; };
+    document.body.appendChild(s);
+  };
+  document.addEventListener('viewchange', e => { if (e.detail === 'hs') load(); });
+  load();
+})();
+
+
+
 // ===== Python 從 0 到 OOP：第一次打開這一頁才載入 py/py.js =====
 (() => {
   let loaded = false;
   const load = () => {
     if (loaded || $('v-py').hidden) return; loaded = true;
-    const s = document.createElement('script'); s.src = 'py/py.js?v=4d126b421a';
+    const s = document.createElement('script'); s.src = 'py/py.js?v=1a4f1093c6';
     s.onerror = () => { loaded = false; $('pyRoot').innerHTML = '<p class="st err">載入 py/py.js 失敗：請確認 py 資料夾和網頁放在同一層。</p>'; };
     document.body.appendChild(s);
   };
