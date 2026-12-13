@@ -1212,7 +1212,7 @@ git p4 submit`, 'csh']
 .p4-pick { display: none; } @media (max-width: 900px) { .p4-pick { display: block; width: 100%; } }
 .p4-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .p4-body { font-size: 0.95rem; line-height: 1.8; gap: 6px !important; }
-.p4-body h2 { margin: 0; font: 600 1.25rem/1.4 var(--sans); } .p4-body .sec { font: 0.75rem var(--sans); color: var(--muted); }
+#p4Root .p4-body h2 { margin: 0; font: 600 1.25rem/1.4 var(--sans); text-transform: none; letter-spacing: 0; color: var(--fg); } .p4-body .sec { font: 0.75rem var(--sans); color: var(--muted); }
 .p4-body h3 { margin: 14px 0 2px; font: 600 1.02rem var(--sans); }
 .p4-body p { margin: 0 0 8px; } .p4-body ul, .p4-body ol { margin: 0 0 8px; padding-left: 1.4em; }
 .p4-body code, .p4-demo code { font: 0.86em var(--mono); background: var(--well); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
