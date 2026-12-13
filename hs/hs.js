@@ -1771,6 +1771,490 @@ cover property (@(posedge clk) busy && apb_wr && pprot[1] && paddr == ADDR_KEY_S
 「硬體遮罩」主題中的互動示範，可以比較無防護與一階遮罩設計的 t 值曲線。
 `);
 })();
+// ================= 硬體安全：一圖看懂（逐步動畫圖解引擎） =================
+// 圖資料：V.add(id, { h: 高, n: {節點: [x, y, w, h, '文字\n第二行', 種類]}, e: [[起, 迄, '標籤', {bend, lo:[dx,dy]}]], s: [{ c: 說明, on, ok, bad, set, pk: [['a>b', '標籤', 色, {stop, rev, dl}]] }] })
+// 種類：sec 安全 / ns 非安全 / hw 硬體 / key 金鑰 / atk 攻擊 / mem 記憶體 / plain；封包色：s d k a h m
+(() => {
+  const V = window.HSVIZ = window.HSVIZ || {};
+  const D = V.D = V.D || {};
+  V.add = (id, sp) => { D[id] = sp; };
+  const COL = { sec: '#16a34a', ns: '#2563eb', hw: '#7c3aed', key: '#d97706', atk: '#dc2626', mem: '#0891b2', plain: '#64748b' };
+  const PKC = { s: '#16a34a', d: '#2563eb', k: '#d97706', a: '#dc2626', h: '#7c3aed', m: '#0891b2' };
+  const SVG = 'http://www.w3.org/2000/svg';
+  const mk = (tag, at, par) => { const e = document.createElementNS(SVG, tag); for (const k in at) e.setAttribute(k, at[k]); if (par) par.appendChild(e); return e; };
+  const f1 = p => p.map(v => v.toFixed(1)).join(',');
+  const reduce = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // 從節點中心往目標點射線，取與矩形邊界（外擴 4px）的交點
+  function clip(n, tx, ty) {
+    const cx = n[0] + n[2] / 2, cy = n[1] + n[3] / 2, dx = tx - cx, dy = ty - cy;
+    if (!dx && !dy) return [cx, cy];
+    const sx = dx ? (n[2] / 2 + 4) / Math.abs(dx) : Infinity, sy = dy ? (n[3] / 2 + 4) / Math.abs(dy) : Infinity, s = Math.min(sx, sy);
+    return [cx + dx * s, cy + dy * s];
+  }
+  function geo(sp, e) {
+    const A = sp.n[e[0]], B = sp.n[e[1]], o = e[3] || {};
+    const ac = [A[0] + A[2] / 2, A[1] + A[3] / 2], bc = [B[0] + B[2] / 2, B[1] + B[3] / 2];
+    let c = null;
+    if (o.bend) { const dx = bc[0] - ac[0], dy = bc[1] - ac[1], L = Math.hypot(dx, dy) || 1; c = [(ac[0] + bc[0]) / 2 - dy / L * o.bend, (ac[1] + bc[1]) / 2 + dx / L * o.bend]; }
+    const p1 = clip(A, ...(c || bc)), p2 = clip(B, ...(c || ac));
+    const d = c ? `M${f1(p1)} Q${f1(c)} ${f1(p2)}` : `M${f1(p1)} L${f1(p2)}`;
+    const lp = c ? [0.25 * p1[0] + 0.5 * c[0] + 0.25 * p2[0], 0.25 * p1[1] + 0.5 * c[1] + 0.25 * p2[1]] : [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+    if (o.lo) { lp[0] += o.lo[0]; lp[1] += o.lo[1]; }
+    return { d, lp };
+  }
+  function setText(te, x, cy, str) {
+    te.textContent = '';
+    const L = String(str).split('\n');
+    L.forEach((s, i) => { const t = mk('tspan', { x, y: (cy + (i - (L.length - 1) / 2) * 16).toFixed(1) }, te); t.textContent = s; });
+  }
+
+  let UID = 0;
+  V.render = (host, id0, store) => {
+    const sp = (store || D)[id0]; if (!sp) return false;
+    const id = 'u' + (++UID);
+    const W = sp.w || 640, H = sp.h || 280, S = sp.s;
+    host.innerHTML = `<div class="hv"><div class="hv-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="逐步動畫圖解"></svg></div><div class="hv-hint">← 圖較寬，可左右滑動 →</div>
+<div class="hv-cap" aria-live="polite"></div>
+<div class="hv-ctl"><button type="button" class="b sm" data-a="prev">◀ 上一步</button><button type="button" class="b sm hv-play" data-a="play">▶ 播放</button><button type="button" class="b sm" data-a="next">下一步 ▶</button><span class="hv-dots">${S.map((_, i) => `<button type="button" data-i="${i}" aria-label="第 ${i + 1} 步"></button>`).join('')}</span></div></div>`;
+    const svg = host.querySelector('svg'), cap = host.querySelector('.hv-cap'), playB = host.querySelector('.hv-play');
+    const defs = mk('defs', {}, svg);
+    [['n', 'var(--muted)'], ['on', 'var(--accent)'], ['bad', '#dc2626']].forEach(([k, c]) => {
+      const m = mk('marker', { id: `hvm-${id}-${k}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+      mk('path', { d: 'M0,0 L10,5 L0,10 z', style: `fill:${c}` }, m);
+    });
+    const gE = mk('g', {}, svg), gN = mk('g', {}, svg), gP = mk('g', {}, svg);
+    const EL = {}, NL = {}, EG = {};
+    (sp.e || []).forEach(e => {
+      const key = e[0] + '>' + e[1], g = geo(sp, e), o = e[3] || {};
+      const grp = mk('g', { class: 'eg' + (o.dash ? ' dash' : '') }, gE);
+      const p = mk('path', { d: g.d, 'marker-end': `url(#hvm-${id}-n)`, 'data-m': `hvm-${id}` }, grp);
+      if (o.both) p.setAttribute('marker-start', `url(#hvm-${id}-n)`);
+      if (e[2]) { const t = mk('text', { x: g.lp[0].toFixed(1), y: g.lp[1].toFixed(1) }, grp); t.textContent = e[2]; }
+      EL[key] = grp; EG[key] = p;
+    });
+    for (const k in sp.n) {
+      const n = sp.n[k], c = COL[n[5]] || COL.plain;
+      const grp = mk('g', { class: 'nd', style: `--c:${c}` }, gN);
+      const box = n[6] === 'top';   // 容器：標籤放左上角
+      if (box) grp.classList.add('box');
+      mk('rect', { x: n[0], y: n[1], width: n[2], height: n[3], rx: 6, fill: c, 'fill-opacity': box ? 0.05 : 0.13, stroke: c, class: 'b' }, grp);
+      const te = mk('text', {}, grp); grp._t = te; grp._s = null;
+      NL[k] = grp;
+    }
+    let i = 0, playing = false, timer = 0, raf = 0;
+    const alive = () => host.isConnected && svg.isConnected;
+    function stop() { playing = false; clearTimeout(timer); playB.textContent = '▶ 播放'; }
+    function packets(list) {
+      cancelAnimationFrame(raf); gP.textContent = '';
+      if (!list || !list.length) return;
+      const R = reduce(), dur = 1100, t0 = performance.now();
+      const items = list.map(([ek, lab, col, o = {}]) => {
+        const path = EG[ek]; if (!path) return null;
+        const L = path.getTotalLength(), c = PKC[col || 'h'] || col;
+        const g = mk('g', { class: 'pk' }, gP);
+        mk('circle', { r: 6.5, fill: c }, g);
+        const t = mk('text', { y: -13 }, g); t.textContent = lab || '';
+        return { g, path, L, o, end: o.stop ?? 1, x: null };
+      }).filter(Boolean);
+      function frame(now) {
+        if (!alive()) return;
+        let more = false;
+        items.forEach(it => {
+          let u = R ? 1 : Math.max(0, Math.min(1, (now - t0 - (it.o.dl || 0)) / dur));
+          if (u < 1) more = true;
+          const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          let s = e * it.end; if (it.o.rev) s = 1 - s;
+          const P = it.path.getPointAtLength(s * it.L);
+          it.g.setAttribute('transform', `translate(${P.x.toFixed(1)},${P.y.toFixed(1)})`);
+          it.g.style.opacity = (now - t0 - (it.o.dl || 0)) < 0 && !R ? 0 : 1;
+          if (u >= 1 && it.end < 1 && !it.x) { it.x = mk('text', { class: 'pkx', x: P.x.toFixed(1), y: (P.y + 1).toFixed(1) }, gP); it.x.textContent = '✕'; }
+        });
+        if (more) raf = requestAnimationFrame(frame);
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    function go(k, auto) {
+      if (!alive()) return stop();
+      i = Math.max(0, Math.min(S.length - 1, k)); const st = S[i];
+      const lab = {}; for (const kk in sp.n) lab[kk] = sp.n[kk][4];
+      for (let j = 0; j <= i; j++) Object.assign(lab, S[j].set || {});
+      const has = (arr, kk) => !!(arr && arr.includes(kk));
+      for (const kk in NL) {
+        const g = NL[kk], n = sp.n[kk];
+        g.classList.toggle('on', has(st.on, kk)); g.classList.toggle('ok', has(st.ok, kk)); g.classList.toggle('bad', has(st.bad, kk));
+        if (g._s !== lab[kk]) { if (n[6] === 'top') setText(g._t, n[0] + 10, n[1] + 14, lab[kk]); else setText(g._t, n[0] + n[2] / 2, n[1] + n[3] / 2, lab[kk]); g._s = lab[kk]; }
+      }
+      const pkE = new Set((st.pk || []).map(p => p[0]));
+      for (const kk in EL) {
+        const on = has(st.on, kk) || pkE.has(kk), bad = has(st.bad, kk);
+        EL[kk].classList.toggle('on', on); EL[kk].classList.toggle('bad', bad);
+        EG[kk].setAttribute('marker-end', `url(#hvm-${id}-${bad ? 'bad' : on ? 'on' : 'n'})`);
+        if (EG[kk].hasAttribute('marker-start')) EG[kk].setAttribute('marker-start', `url(#hvm-${id}-${bad ? 'bad' : on ? 'on' : 'n'})`);
+      }
+      cap.innerHTML = `<b class="hv-n">${i + 1} / ${S.length}</b>${st.c}`;
+      host.querySelectorAll('.hv-dots button').forEach((b, j) => b.classList.toggle('on', j === i));
+      host.querySelector('[data-a=prev]').disabled = i === 0; host.querySelector('[data-a=next]').disabled = i === S.length - 1;
+      packets(st.pk);
+      const wrap = host.querySelector('.hv-wrap');
+      if (wrap.scrollWidth > wrap.clientWidth + 4) {   // 窄螢幕：把這一步的重點捲進畫面
+        let fk = [].concat(st.bad || [], st.ok || [], st.on || []).find(x => sp.n[x]);
+        if (!fk && st.pk && st.pk[0]) { const pr = st.pk[st.pk.length - 1]; const ab = pr[0].split('>'); fk = pr[3] && pr[3].rev ? ab[0] : ab[1]; }
+        if (fk) { const n = sp.n[fk], sc = svg.clientWidth / W; wrap.scrollTo({ left: (n[0] + n[2] / 2) * sc - wrap.clientWidth / 2, behavior: reduce() ? 'auto' : 'smooth' }); }
+      }
+      clearTimeout(timer);
+      if (playing) { if (i < S.length - 1) timer = setTimeout(() => go(i + 1, true), sp.dt || 3800); else timer = setTimeout(stop, 1600); }
+    }
+    host.querySelector('.hv-ctl').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.i != null) { stop(); go(+b.dataset.i); return; }
+      const a = b.dataset.a;
+      if (a === 'prev') { stop(); go(i - 1); }
+      else if (a === 'next') { stop(); go(i + 1); }
+      else if (a === 'play') { if (playing) stop(); else { playing = true; playB.textContent = '⏸ 暫停'; go(i === S.length - 1 ? 0 : i + 1); } }
+    });
+    go(0);
+    return true;
+  };
+
+  if (document.getElementById('hv-css')) return;
+  const css = document.createElement('style'); css.id = 'hv-css';
+  css.textContent = `
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv { display: flex; flex-direction: column; gap: 6px; width: 70%; margin: 6px auto 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel); }
+@media (max-width: 900px) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv { width: 100%; } }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-t { margin: 0; font: 600 0.88rem var(--sans); justify-content: center; display: flex; gap: 8px; align-items: center; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-t span { font: 0.75rem var(--sans); color: var(--muted); font-weight: 400; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-wrap { overflow-x: auto; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-hint { display: none; font-size: 0.75rem; color: var(--muted); text-align: center; margin-top: -4px; }
+@media (max-width: 600px) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv-hint { display: block; } :is(#hsRoot, #aiRoot, #uvmRoot) .hv svg { min-width: 500px; } }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv svg { display: block; width: 100%; min-width: 540px; height: auto; font-family: var(--sans); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd rect { stroke-width: 1.2; transition: stroke-width .25s, filter .25s; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd text { fill: var(--fg); font-size: 13px; text-anchor: middle; dominant-baseline: central; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.box text { text-anchor: start; font-weight: 600; font-size: 12px; fill: var(--muted); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.box rect { stroke-dasharray: 5 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.on rect { stroke-width: 2.2; filter: drop-shadow(0 0 4px var(--c)); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.ok rect { stroke: #16a34a; stroke-width: 2.2; filter: drop-shadow(0 0 4px #16a34a); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.bad rect { stroke: #dc2626; stroke-width: 2.2; filter: drop-shadow(0 0 4px #dc2626); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd.bad text { font-weight: 600; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg path { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .5; transition: opacity .25s; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.dash path { stroke-dasharray: 5 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.on path { stroke: var(--accent); stroke-width: 2; opacity: 1; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.bad path { stroke: #dc2626; stroke-width: 2; opacity: 1; stroke-dasharray: 6 4; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg text, :is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk text { font-size: 11.5px; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg text { fill: var(--muted); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg.on text { fill: var(--fg); font-weight: 600; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk circle { stroke: var(--panel); stroke-width: 2; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pk text { fill: var(--fg); font-weight: 600; font-size: 12px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv .pkx { fill: #dc2626; font: 700 22px var(--sans); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap { min-height: 3.2em; font-size: 0.84rem; line-height: 1.6; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--well); border-radius: 6px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap .hv-n { display: inline-block; margin-right: 8px; font: 600 0.75rem var(--mono); color: var(--accent); }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-cap code { font: 0.86em var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-ctl { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-ctl .b { font-size: 0.78rem; padding: 2px 8px; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots { display: flex; gap: 5px; margin-left: auto; flex-wrap: wrap; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots button { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line); background: var(--well); padding: 0; cursor: pointer; }
+:is(#hsRoot, #aiRoot, #uvmRoot) .hv-dots button.on { background: var(--accent); border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { :is(#hsRoot, #aiRoot, #uvmRoot) .hv .nd rect, :is(#hsRoot, #aiRoot, #uvmRoot) .hv .eg path { transition: none; } }
+`;
+  document.head.appendChild(css);
+})();
+// ================= 硬體安全：一圖看懂（圖資料 1：TrustZone / 開機 / 金鑰） =================
+(() => {
+  const A = window.HSVIZ.add;
+
+  A('tz', { h: 290, n: {
+    cs: [20, 30, 130, 50, 'CPU\nSecure 狀態', 'sec'], cn: [20, 120, 130, 50, 'CPU\nNon-secure (Linux)', 'ns'], dma: [20, 210, 130, 50, 'DMA / GPU\n(NS master)', 'ns'],
+    bus: [215, 95, 150, 100, 'AXI Interconnect\n每筆交易帶\nAxPROT[1] = NS', 'hw'],
+    ip: [440, 15, 180, 50, 'Crypto IP\n安全暫存器', 'sec'], ks: [440, 88, 180, 38, 'Key Slot', 'key'], sr: [440, 140, 180, 45, 'Secure SRAM', 'sec'], dr: [440, 205, 180, 55, 'DRAM\nSecure 區 / NS 區', 'mem'] },
+  e: [['cs', 'bus'], ['cn', 'bus'], ['dma', 'bus'], ['bus', 'ip'], ['bus', 'sr'], ['bus', 'dr'], ['ip', 'ks', '', { dash: 1 }]],
+  s: [
+    { c: 'TrustZone 不是另一顆 CPU，而是在<b>每一筆匯流排交易</b>上多帶 1 個位元：<code>AxPROT[1]</code>（NS bit）。0 = Secure、1 = Non-secure。', on: ['bus'] },
+    { c: 'Secure world 發出的交易 NS=0，Crypto IP 的 slave 端檢查後放行，可以設定安全暫存器。', on: ['cs', 'ip'], pk: [['cs>bus', 'NS=0', 's'], ['bus>ip', 'NS=0', 's', { dl: 700 }]] },
+    { c: 'Linux 被攻破後嘗試存取同一個暫存器：交易帶 NS=1，<b>Crypto IP 自己</b>回 SLVERR 或 RAZ/WI。保護做在硬體 slave 端，不靠軟體自律。', bad: ['bus>ip'], pk: [['cn>bus', 'NS=1', 'd'], ['bus>ip', 'NS=1', 'a', { dl: 700, stop: 0.75 }]] },
+    { c: 'NS bit 由 master 的<b>硬體屬性</b>決定，軟體無法偽造。NS 的 DMA 想搬 Secure SRAM，一樣被擋。', bad: ['bus>sr'], pk: [['dma>bus', 'NS=1', 'd'], ['bus>sr', 'NS=1', 'a', { dl: 700, stop: 0.75 }]] },
+    { c: 'DRAM 很大，由 TZASC 把位址切成 Secure / NS 區域；Linux 存取 NS 區正常放行。', ok: ['dr'], pk: [['cn>bus', 'NS=1', 'd'], ['bus>dr', 'NS 區', 'd', { dl: 700 }]] },
+    { c: '對 Crypto IP Owner 的意義：每個暫存器都要定義安全屬性，金鑰相關的一律只收 NS=0；<b>Key Slot 的值永遠不能經匯流排讀回</b>。', on: ['ip', 'ks'], set: { ks: 'Key Slot（永不可讀回）' } }] });
+
+  A('smc', { h: 290, n: {
+    app: [20, 25, 140, 45, 'Linux App', 'ns'], drv: [20, 115, 140, 50, 'Linux Kernel\nTEE driver', 'ns'],
+    mon: [250, 115, 140, 50, 'EL3 Monitor\n(TF-A)', 'hw'], ctx: [250, 215, 140, 50, 'Context 存檔\n(NS 暫存器)', 'mem'],
+    tee: [480, 115, 140, 50, 'OP-TEE OS\n(S-EL1)', 'sec'], ta: [480, 25, 140, 45, 'Trusted App', 'sec'], ip: [480, 215, 140, 50, 'Crypto IP', 'sec'] },
+  e: [['app', 'drv', 'ioctl'], ['drv', 'mon', 'SMC'], ['mon', 'tee', 'ERET'], ['mon', 'ctx', 'save / restore', { lo: [48, 0] }], ['tee', 'ta'], ['tee', 'ip', 'NS=0', { lo: [26, 0] }]],
+  s: [
+    { c: 'App 透過 <code>ioctl</code> 呼叫 TEE driver，要求某個 TA 做加密。', on: ['app', 'drv'], pk: [['app>drv', 'ioctl', 'd']] },
+    { c: 'Driver 執行 <b>SMC</b> 指令，CPU 陷入 EL3 Secure Monitor。這是 Normal → Secure 唯一的合法入口。', on: ['mon'], pk: [['drv>mon', 'SMC', 'd']] },
+    { c: 'Monitor 存下 Normal world 的暫存器、<b>不帶過去不該帶的值</b>，再把 <code>SCR_EL3.NS</code> 設成 0。', on: ['ctx'], pk: [['mon>ctx', 'x0–x30…', 'm']], set: { ctx: 'Context 存檔\n(已保存 NS 狀態)' } },
+    { c: 'ERET 跳到 S-EL1：從這一刻起 CPU 發出的交易 NS=0。', on: ['tee'], pk: [['mon>tee', 'ERET', 's']] },
+    { c: 'OP-TEE 排程 TA，TA 經驅動操作 Crypto IP（NS=0 交易）。', on: ['ta', 'ip'], pk: [['tee>ta', 'cmd', 's'], ['tee>ip', 'NS=0', 's', { dl: 500 }]] },
+    { c: '做完再 SMC 回 Monitor：還原 NS context，並<b>清掉 Secure 暫存器殘值</b>後 ERET 回 Linux。', pk: [['mon>tee', 'SMC', 's', { rev: 1 }], ['mon>ctx', 'restore', 'm', { rev: 1, dl: 600 }], ['drv>mon', 'ERET', 'd', { rev: 1, dl: 1200 }]] },
+    { c: '硬體要提供什麼：切換時引擎可能還在跑 → 需要 <b>busy / abort</b>、context save，以及 Secure 專用的中斷路由（FIQ），NS 端看不到 Secure 的中斷。', on: ['ip'] }] });
+
+  A('optee', { h: 270, n: {
+    a: [20, 35, 130, 50, 'TA-A\n(DRM 解密)', 'sec'], b: [20, 175, 130, 50, 'TA-B\n(Keystore)', 'sec'], os: [205, 105, 140, 55, 'OP-TEE 排程器', 'sec'],
+    ip: [420, 25, 200, 80, 'Crypto IP\n狀態：閒置', 'hw'], sv: [420, 175, 200, 60, 'Context Save Area\n(Secure SRAM)', 'mem'] },
+  e: [['a', 'os'], ['b', 'os'], ['os', 'ip'], ['ip', 'sv', 'save / restore', { lo: [55, 0] }]],
+  s: [
+    { c: 'TA-A 開始用 AES-GCM 加密 1 MB 資料。引擎內部有 GHASH 累加器、counter、key 等中間狀態。', pk: [['a>os', 'GCM 1MB', 's'], ['os>ip', 'start', 's', { dl: 600 }]], set: { ip: 'Crypto IP\nGHASH / CTR = A 的\nKey = slot A' } },
+    { c: '時間片到，或更高優先權的 TA-B 要用引擎。<b>OP-TEE 是多工的，引擎卻只有一顆。</b>', on: ['b', 'os'], pk: [['b>os', '急件', 's']] },
+    { c: '沒有 Context Save 只能等 A 做完或丟掉重來。硬體要能匯出中間狀態——而且匯出的東西<b>只能放 Secure SRAM 或加密後再放</b>。', on: ['sv'], pk: [['ip>sv', 'GHASH, CTR', 'm']], set: { sv: 'A 的中間狀態\n(加密 + 完整性)' } },
+    { c: '金鑰本身<b>不匯出</b>，只記錄 key slot 編號。換上 TA-B 的 slot 開始工作。', on: ['ip'], pk: [['os>ip', 'B', 's']], set: { ip: 'Crypto IP\n正在處理 B\nKey = slot B' } },
+    { c: 'B 做完後還原 A 繼續。<b>還原時要驗證完整性</b>，否則攻擊者可以注入偽造的 GHASH 狀態。', ok: ['ip'], pk: [['ip>sv', 'restore', 'm', { rev: 1 }]], set: { ip: 'Crypto IP\nGHASH / CTR = A 的\n接續處理' } }] });
+
+  A('shm', { h: 280, n: {
+    ree: [20, 30, 150, 55, 'Linux (REE)\n可能已被攻破', 'atk'], buf: [245, 115, 150, 60, '共享記憶體 (NS)\nlen = 16', 'mem'],
+    ta: [470, 30, 150, 55, 'Trusted App', 'sec'], pv: [470, 200, 150, 55, 'TA 私有緩衝\n16 bytes', 'sec'] },
+  e: [['ree', 'buf', '隨時可寫'], ['ta', 'buf', '讀參數'], ['ta', 'pv', 'memcpy', { lo: [34, 0] }]],
+  s: [
+    { c: 'REE 與 TEE 用一塊 NS 共享記憶體交換參數。<b>這塊記憶體 REE 隨時都能改。</b>', on: ['buf'] },
+    { c: 'TA 第一次讀 <code>len = 16</code>，檢查 ≤ 16 → 通過。（Time of Check）', on: ['ta'], pk: [['ta>buf', 'len=16', 'm', { rev: 1 }]] },
+    { c: '就在檢查與使用之間，另一顆 CPU 上的攻擊者把 len 改成 4096。', bad: ['buf'], pk: [['ree>buf', 'len=4096', 'a']], set: { buf: '共享記憶體 (NS)\nlen = 4096 !' } },
+    { c: 'TA 第二次讀 len 拿去 memcpy → <b>溢位</b>。（Time of Use）', bad: ['pv'], pk: [['ta>buf', 'len=4096', 'a', { rev: 1 }], ['ta>pv', '4096 B', 'a', { dl: 800 }]], set: { pv: 'TA 私有緩衝\n溢位！' } },
+    { c: '正解：<b>只讀一次</b>——先整塊複製到私有記憶體，再檢查、再使用。硬體的 DMA descriptor 同理：引擎要先鎖存再驗證。', ok: ['pv'], pk: [['ta>buf', 'copy once', 's', { rev: 1 }]], set: { buf: '共享記憶體 (NS)\nlen = ?', pv: 'TA 私有副本\nlen = 16 (固定)' } }] });
+
+  A('rom', { h: 290, n: {
+    por: [20, 115, 100, 50, '上電重置', 'plain'], rom: [150, 115, 130, 50, 'Boot ROM\n(光罩，不可改)', 'sec'], otp: [150, 220, 130, 50, 'OTP\nROTPK Hash', 'key'],
+    fl: [320, 20, 140, 50, 'Flash\nBL2 映像 + 簽章', 'mem'], cr: [320, 115, 140, 50, 'Crypto IP\nSHA-256 / ECDSA', 'hw'],
+    sr: [500, 115, 120, 50, 'Secure SRAM\n執行 BL2', 'sec'], no: [500, 220, 120, 50, '停機 / 復原', 'atk'] },
+  e: [['por', 'rom'], ['rom', 'fl', '載入', { lo: [-14, -8] }], ['fl', 'cr'], ['otp', 'cr', 'ROTPK hash', { lo: [6, 12] }], ['cr', 'sr', '通過'], ['cr', 'no', '失敗', { lo: [-8, 10] }]],
+  s: [
+    { c: '上電後 CPU 從固定位址執行 Boot ROM。ROM 是光罩做的、<b>不可修改</b>，所以它是整條信任鏈的根。', on: ['rom'], pk: [['por>rom', 'PC=0x0', 'h']] },
+    { c: 'ROM 把下一階段 BL2 從 Flash 複製進 Secure SRAM 再驗（不在 Flash 上直接驗——防 TOCTOU）。', on: ['fl'], pk: [['rom>fl', 'read', 'h'], ['fl>cr', 'BL2 + sig', 'm', { dl: 700 }]] },
+    { c: '映像附帶的公鑰先算 Hash，跟 OTP 裡燒死的 ROTPK Hash 比對：確認這把公鑰是自己人。', on: ['otp', 'cr'], pk: [['otp>cr', 'H(PubKey)', 'k']] },
+    { c: '再用這把公鑰驗映像簽章。ROM 會呼叫你的 Hash / PKA 引擎——<b>這是你的 IP 第一次被使用</b>。', on: ['cr'], set: { cr: 'Crypto IP\nVerify(sig) ✓' } },
+    { c: '驗證通過才跳到 BL2 執行。', ok: ['sr'], pk: [['cr>sr', 'jump', 's']] },
+    { c: '任何一步失敗就停機或進復原，<b>預設拒絕</b>。ROM 的 bug 無法修補 → ROM 越小越好，驗章路徑也要抗故障注入。', bad: ['no'], pk: [['cr>no', 'fail', 'a']], set: { cr: 'Crypto IP\nVerify(sig) ✗' } }] });
+
+  A('sboot', { h: 270, n: {
+    rom: [10, 110, 88, 50, 'Boot ROM', 'sec'], bl2: [116, 110, 88, 50, 'BL2', 'sec'], bl31: [222, 110, 88, 50, 'BL31\n(EL3)', 'sec'],
+    tee: [328, 110, 88, 50, 'OP-TEE', 'sec'], ub: [434, 110, 88, 50, 'U-Boot', 'ns'], lx: [540, 110, 88, 50, 'Linux', 'ns'],
+    otp: [10, 205, 200, 45, 'OTP：ROTPK Hash', 'key'], cr: [220, 20, 305, 45, 'Crypto IP：SHA-256 + RSA / ECDSA 驗章', 'hw'] },
+  e: [['otp', 'rom'], ['rom', 'bl2'], ['bl2', 'bl31'], ['bl31', 'tee'], ['tee', 'ub'], ['ub', 'lx']],
+  s: [
+    { c: '每一階段在跳過去之前，<b>先驗下一階段的簽章</b>——信任一節一節往外傳遞。起點是 OTP 裡的 ROTPK。', on: ['rom', 'cr'], pk: [['otp>rom', 'ROTPK', 'k'], ['rom>bl2', 'verify ✓', 's', { dl: 700 }]] },
+    { c: 'BL2 驗 BL31 與 OP-TEE。憑證鏈：ROTPK → Trusted Key → 各映像的 Content Certificate。', on: ['bl2'], pk: [['bl2>bl31', '✓', 's'], ['bl31>tee', '✓', 's', { dl: 700 }]] },
+    { c: '再驗 Normal world 的 U-Boot 與 Kernel。整條鏈都靠同一個根。', pk: [['tee>ub', '✓', 's'], ['ub>lx', '✓', 's', { dl: 700 }]] },
+    { c: '任一映像被竄改，Hash 對不上 → 停止開機。', bad: ['ub'], pk: [['tee>ub', 'verify ✗', 'a', { stop: 0.8 }]], set: { ub: '被改的\nU-Boot' } },
+    { c: '硬體重點：開機時間 ≈ 各階段 Hash 吞吐；大映像要 DMA 串流 Hash；驗章與「比較結果」要<b>抗故障</b>——跳過一個比較，整條鏈就失守。', on: ['cr'], set: { ub: 'U-Boot' } }] });
+
+  A('arb', { h: 290, n: {
+    fu: [220, 20, 200, 55, 'OTP 計數器（溫度計碼）\n■■■□□□□□  = 3', 'key'],
+    nw: [20, 120, 150, 50, '新映像\nversion = 4', 'ns'], od: [20, 215, 150, 50, '舊映像（有漏洞）\nversion = 2', 'atk'],
+    cm: [245, 150, 150, 60, '比較器\nver ≥ counter ?', 'hw'], ok: [480, 115, 140, 50, '允許開機', 'sec'], no: [480, 215, 140, 50, '拒絕', 'atk'] },
+  e: [['fu', 'cm', 'counter'], ['nw', 'cm'], ['od', 'cm'], ['cm', 'ok'], ['cm', 'no']],
+  s: [
+    { c: '版本號存在 OTP 裡，用<b>溫度計碼</b>：多燒一根 fuse = +1。fuse 只能 0→1，所以計數器<b>只能往上</b>。', on: ['fu'] },
+    { c: '新映像 v4 ≥ 3 → 允許開機。', ok: ['ok'], pk: [['nw>cm', 'v4', 'd'], ['fu>cm', '3', 'k'], ['cm>ok', '4 ≥ 3', 's', { dl: 800 }]] },
+    { c: '確認新版開機成功後才燒下一根 fuse（先燒再開機，萬一新版起不來就變磚）。', on: ['fu'], set: { fu: 'OTP 計數器（溫度計碼）\n■■■■□□□□  = 4' } },
+    { c: '攻擊者刷回有漏洞的舊版 v2：2 < 4 → 拒絕。這就是 <b>Anti-Rollback</b>。', bad: ['no'], pk: [['od>cm', 'v2', 'a'], ['cm>no', '2 < 4', 'a', { dl: 800 }]] },
+    { c: '為什麼不用二進位？3 (011) → 4 (100) 要把 1 改回 0，OTP 做不到。溫度計碼每次只多燒一根，讀取時取「最高位的 1」並做冗餘比對，也較抗故障注入。', on: ['fu', 'cm'] }] });
+
+  A('dice', { h: 300, n: {
+    uds: [20, 120, 120, 50, 'UDS\n(OTP 秘密)', 'key'], lt: [20, 225, 120, 50, 'UDS 讀取鎖\n(Latch)', 'hw'],
+    l0: [180, 120, 120, 50, 'DICE 核心\n(ROM)', 'sec'], m1: [180, 25, 120, 45, 'Hash(L1 程式)', 'mem'],
+    c1: [340, 120, 110, 50, 'CDI₁', 'key'], m2: [340, 25, 110, 45, 'Hash(L2 程式)', 'mem'],
+    c2: [500, 120, 120, 50, 'CDI₂', 'key'], id: [340, 225, 280, 50, '裝置身分金鑰對（DeviceID / Alias）', 'sec'] },
+  e: [['uds', 'l0'], ['m1', 'l0'], ['l0', 'c1', 'KDF'], ['lt', 'uds', 'lock'], ['c1', 'c2', 'KDF'], ['m2', 'c2'], ['c1', 'id', '衍生', { lo: [24, 0] }]],
+  s: [
+    { c: 'DICE：每一層的秘密 = KDF(上一層秘密, 下一層程式碼的 Hash)。起點是 OTP 裡的 UDS（Unique Device Secret）。', on: ['uds'] },
+    { c: 'ROM 讀 UDS、量測 L1 程式碼的 Hash，衍生出 CDI₁。', on: ['l0'], pk: [['uds>l0', 'UDS', 'k'], ['m1>l0', 'H(L1)', 'm'], ['l0>c1', 'CDI₁', 'k', { dl: 900 }]] },
+    { c: '接著<b>硬體把 UDS 鎖住</b>直到下次重開機——後面的程式碼永遠讀不到 UDS。', bad: ['uds'], pk: [['lt>uds', 'lock', 'h']], set: { uds: 'UDS\n(已鎖，讀不到)' } },
+    { c: 'L1 再對 L2 做同樣的事，形成一條 Hash 鏈。', pk: [['c1>c2', 'CDI₁', 'k'], ['m2>c2', 'H(L2)', 'm']] },
+    { c: '由 CDI 衍生非對稱金鑰對當作裝置身分，可以對外做證明。', ok: ['id'], pk: [['c1>id', 'seed', 'k']] },
+    { c: '若 L1 被竄改：Hash 不同 → CDI 全變 → 身分金鑰變了，遠端驗證立刻發現。<b>不用停機也能偵測竄改</b>。', bad: ['m1', 'c1', 'c2', 'id'], set: { m1: 'Hash(L1′) 被改', c1: 'CDI₁′', c2: 'CDI₂′', id: '身分金鑰不同 → 證明失敗' } }] });
+
+  A('keyport', { h: 290, n: {
+    cpu: [20, 30, 130, 50, 'CPU（軟體）', 'ns'], otp: [20, 210, 130, 50, 'OTP\nHUK', 'key'],
+    rg: [220, 30, 160, 50, 'APB 暫存器\nCTRL / STATUS', 'hw'], ks: [220, 190, 160, 70, 'Key Slot 0..7\n+ 用途屬性', 'key'],
+    co: [455, 110, 165, 55, 'AES Core', 'sec'], out: [455, 220, 165, 45, '資料輸出', 'mem'] },
+  e: [['cpu', 'rg', 'APB'], ['otp', 'ks', '專用 key port'], ['rg', 'ks', 'slot index', { lo: [36, 0] }], ['ks', 'co', 'key bus'], ['co', 'out'], ['cpu', 'ks', '', { bend: -30, dash: 1 }]],
+  s: [
+    { c: '軟體只能透過暫存器下命令（選 slot、選模式），<b>看不到金鑰本身</b>。', on: ['cpu', 'rg'] },
+    { c: 'OTP 的 HUK 經<b>專用硬體線路</b>直接進 Key Slot，不經過系統匯流排，CPU 永遠摸不到。', on: ['ks'], pk: [['otp>ks', 'HUK', 'k']] },
+    { c: '加密時只傳 slot 編號；key 從 slot 走內部 key bus 進 AES core。', on: ['co'], pk: [['cpu>rg', 'slot=2, ENC', 'd'], ['rg>ks', 'idx 2', 'h', { dl: 600 }], ['ks>co', 'key', 'k', { dl: 1200 }]] },
+    { c: '嘗試讀 Key Slot：硬體<b>根本沒有讀回的接線</b>（RAZ），不是靠權限檢查。', bad: ['ks'], pk: [['cpu>ks', 'read?', 'a', { stop: 0.7 }]] },
+    { c: '每個 slot 帶用途屬性（只加密 / 只解密 / 只 KDF / 只 Secure）。用錯用途直接拒絕，避免「拿解密金鑰去加密選擇的明文」這類濫用。', bad: ['rg>ks'], pk: [['cpu>rg', 'ENC slot2', 'a'], ['rg>ks', '✗', 'a', { dl: 600, stop: 0.6 }]], set: { ks: 'Key Slot 2\n屬性：只能解密' } },
+    { c: '輸出也要管：KDF 衍生出的 key 只能寫回另一個 slot，不能輸出到記憶體。', ok: ['out'], pk: [['co>out', '密文', 'm']], set: { ks: 'Key Slot 0..7\n+ 用途屬性' } }] });
+
+  A('ladder', { h: 290, n: {
+    rk: [20, 115, 130, 55, 'Root Key\n(OTP，硬體專用)', 'key'], e1: [180, 25, 130, 45, 'E₁ = 加密的 K1', 'mem'], l1: [180, 115, 130, 55, 'AES 解密\nLevel 1', 'hw'],
+    e2: [340, 25, 130, 45, 'E₂ = 加密的 CW', 'mem'], l2: [340, 115, 130, 55, 'AES 解密\nLevel 2', 'hw'],
+    sl: [500, 115, 120, 55, 'Key Slot\n(目標鎖定)', 'key'], ds: [500, 220, 120, 50, 'Descrambler\n只能解影片', 'sec'] },
+  e: [['rk', 'l1'], ['e1', 'l1'], ['l1', 'l2', 'K1'], ['e2', 'l2'], ['l2', 'sl', 'CW'], ['sl', 'ds']],
+  s: [
+    { c: 'Key Ladder：每一層用上一層的 key 解開下一層「被加密的 key」。<b>中間結果只存在引擎內部暫存器</b>。', on: ['rk', 'l1', 'l2'] },
+    { c: 'Level 1：Root Key 解 E₁ 得到 K1。', on: ['l1'], pk: [['rk>l1', 'Root', 'k'], ['e1>l1', 'E₁', 'm']] },
+    { c: 'K1 不出引擎，直接當 Level 2 的 key。', on: ['l2'], pk: [['l1>l2', 'K1（內部）', 'k']] },
+    { c: '解出 Content Key（CW）寫進 Key Slot。', on: ['sl'], pk: [['e2>l2', 'E₂', 'm'], ['l2>sl', 'CW', 'k', { dl: 700 }]] },
+    { c: '這個 slot 被<b>目標鎖定</b>給 Descrambler：只能拿來解影片串流，不能當通用 AES 解任意資料。', ok: ['ds'], pk: [['sl>ds', 'CW', 'k']] },
+    { c: '軟體能碰的只有密文 E₁ / E₂ 與命令；Linux 就算被攻破也拿不到 K1 或 CW。換一台機器 Root Key 不同，同樣的 E₁ 解出來是垃圾——這就是<b>身分綁定</b>。', on: ['e1', 'e2'] }] });
+})();
+// ================= 硬體安全：一圖看懂（圖資料 2：引擎 / 側通道 / 匯流排 / 應用） =================
+(() => {
+  const A = window.HSVIZ.add;
+
+  A('aead', { h: 280, n: {
+    in: [20, 115, 120, 55, '密文 + Tag', 'mem'], ct: [180, 40, 130, 50, 'AES-CTR\n解密', 'hw'], gh: [180, 190, 130, 50, 'GHASH\n累加', 'hw'],
+    bf: [350, 40, 130, 50, '內部緩衝\n(暫存明文)', 'sec'], cm: [350, 190, 130, 50, 'Tag 比對\n(常數時間)', 'hw'],
+    out: [520, 40, 100, 50, '輸出明文', 'ns'], dr: [520, 190, 100, 50, '清零\n回報錯誤', 'atk'] },
+  e: [['in', 'ct'], ['in', 'gh'], ['ct', 'bf'], ['gh', 'cm'], ['bf', 'out'], ['cm', 'dr'], ['cm', 'bf', '放行?', { lo: [26, 0] }]],
+  s: [
+    { c: 'GCM 解密 = CTR 解密 + GHASH 驗證，兩條路平行進行。', on: ['ct', 'gh'] },
+    { c: '密文同時送進 AES-CTR 與 GHASH。', pk: [['in>ct', 'C', 'm'], ['in>gh', 'C', 'm']] },
+    { c: '解出的明文先放內部緩衝，<b>不要馬上吐出去</b>。', on: ['bf'], pk: [['ct>bf', 'P', 'h']] },
+    { c: '全部資料進完、算出 Tag 後，與收到的 Tag 做<b>常數時間</b>比對。', on: ['cm'], pk: [['gh>cm', "Tag'", 'h']] },
+    { c: 'Tag 正確才釋放明文。', ok: ['out'], pk: [['cm>bf', 'OK', 's'], ['bf>out', 'P', 's', { dl: 700 }]] },
+    { c: 'Tag 錯誤 → 明文清零、不輸出。若先吐明文再驗，攻擊者就拿到<b>未驗證的明文</b>（RUP）。大封包無法整包緩衝時，要靠上層分段或改用 SIV 類模式。', bad: ['dr'], pk: [['cm>dr', 'FAIL', 'a']], set: { bf: '緩衝已清零' } },
+    { c: '另一個硬體重點：同一把 key 的 <b>IV 絕不能重複</b>。可在硬體內建 IV counter，讓軟體無法自己指定 IV。', on: ['ct'], set: { bf: '內部緩衝\n(暫存明文)', ct: 'AES-CTR\nIV = 硬體計數器' } }] });
+
+  A('zero', { h: 300, n: {
+    al: [20, 35, 140, 55, '警報\n(毛刺 / 拆封)', 'atk'], fsm: [230, 35, 160, 55, '安全錯誤 FSM', 'hw'], cg: [230, 140, 160, 50, 'Clock Gate', 'plain'],
+    st: [230, 235, 160, 50, 'ERROR 狀態\n只有 POR 能離開', 'atk'],
+    k: [460, 35, 160, 55, 'Key 暫存器\n0xA5C3 91E0…', 'key'], sr: [460, 140, 160, 50, 'Key SRAM\n(金鑰表)', 'key'] },
+  e: [['al', 'fsm'], ['fsm', 'k', 'zeroize'], ['fsm', 'sr', 'zeroize', { lo: [6, -12] }], ['fsm', 'cg'], ['cg', 'k', 'clk', { lo: [-6, 14] }], ['cg', 'sr', 'clk'], ['fsm', 'st', '', { bend: 60 }]],
+  s: [
+    { c: '感測器偵測到電壓毛刺，送警報給安全錯誤 FSM。', on: ['fsm'], pk: [['al>fsm', 'alarm', 'a']] },
+    { c: '常見陷阱：省電邏輯在錯誤時順手把 clock 關掉 → 正反器沒有 clock，<b>零化根本沒發生</b>，金鑰還在裡面！', bad: ['cg', 'k'], pk: [['fsm>cg', 'gate', 'a']], set: { cg: 'Clock Gate（已關）' } },
+    { c: '正解：錯誤狀態<b>強制開 clock</b>，先零化再關；或用非同步清除。SRAM 要逐字寫 0（或先寫隨機再寫 0）。', ok: ['k', 'sr'], pk: [['fsm>k', '0', 's'], ['fsm>sr', '0', 's']], set: { cg: 'Clock Gate（強制開）', k: 'Key 暫存器\n0x0000 0000…', sr: 'Key SRAM\n全部為 0' } },
+    { c: '零化後要<b>讀回確認</b>（FIPS 要求），並用 sticky 狀態位回報完成。', on: ['k', 'sr'] },
+    { c: '進入 ERROR 後只能靠 POR 離開，軟體清不掉——讓攻擊者無法快速重試。', bad: ['st'], pk: [['fsm>st', 'latch', 'a']] }] });
+
+  A('sca', { h: 290, n: {
+    k: [20, 35, 120, 45, '金鑰 k（秘密）', 'key'], p: [20, 125, 120, 45, '明文 p（已知）', 'ns'],
+    sb: [180, 70, 150, 60, 'S-box(p ⊕ k)\n寫進暫存器', 'hw'], hd: [375, 70, 120, 60, '翻轉位元數\nHW / HD', 'plain'],
+    pw: [530, 70, 90, 60, '功耗 / EM\n波形', 'atk'], gs: [375, 200, 245, 60, '猜 256 種 k\n算預測值與波形的相關', 'atk'] },
+  e: [['k', 'sb'], ['p', 'sb'], ['sb', 'hd'], ['hd', 'pw'], ['pw', 'gs', 'traces'], ['p', 'gs', '已知 p', { bend: 50 }]],
+  s: [
+    { c: 'CMOS 的功耗主要來自<b>充放電</b>：位元 0→1 或 1→0 才耗電。所以功耗 ≈ 翻轉的位元數。', on: ['hd'] },
+    { c: '硬體 AES 把 S-box(p ⊕ k) 寫進暫存器。', on: ['sb'], pk: [['k>sb', 'k', 'k'], ['p>sb', 'p', 'd']] },
+    { c: '暫存器從舊值變新值，翻轉幾個位元就多耗多少電——<b>功耗跟資料值相關</b>。', pk: [['sb>hd', 'Δ', 'h'], ['hd>pw', '5 bits', 'a', { dl: 700 }]], set: { hd: '翻轉 5 bits\n→ 多耗電' } },
+    { c: '攻擊者錄幾千條波形，對每個猜測的 k 預測 HW(S-box(p ⊕ k))，算與波形的相關係數。', on: ['gs'], pk: [['pw>gs', 'traces', 'a'], ['p>gs', 'p', 'd']] },
+    { c: '正確的猜測相關係數明顯突出。每次只猜 8 bits：256 × 16 次運算就拿回整把 AES key。', bad: ['gs'], set: { gs: '正確 k 相關最高\n→ 金鑰外流' } },
+    { c: '對策方向：讓功耗與資料無關——<b>遮罩</b>（隨機化中間值）或<b>隱藏</b>（等化、加雜訊、亂序）。下方 CPA 實驗可以親手試。', on: ['sb'] }] });
+
+  A('mask', { h: 300, n: {
+    x: [20, 95, 110, 50, '秘密 x', 'key'], r: [20, 205, 110, 50, 'TRNG\n隨機 m', 'hw'],
+    s0: [175, 40, 150, 45, 'Share₀ = x ⊕ m', 'sec'], s1: [175, 160, 150, 45, 'Share₁ = m', 'sec'],
+    f0: [370, 40, 140, 45, '運算 Share₀', 'hw'], f1: [370, 160, 140, 45, '運算 Share₁', 'hw'],
+    dom: [175, 245, 335, 45, 'DOM 非線性閘：交叉項 + 新隨機 → 先過暫存器', 'hw'], out: [545, 95, 75, 55, '重組\ny₀ ⊕ y₁', 'key'] },
+  e: [['x', 's0'], ['r', 's0'], ['r', 's1'], ['s0', 'f0'], ['s1', 'f1'], ['f0', 'out'], ['f1', 'out'], ['s1', 'dom', '', { dash: 1 }]],
+  s: [
+    { c: '遮罩：把秘密 x 拆成兩份隨機的分享（share），<b>任何單獨一份都與 x 無關</b>。', on: ['x'] },
+    { c: 'Share₀ = x ⊕ m、Share₁ = m，m 每次都是新的隨機數。', pk: [['x>s0', 'x', 'k'], ['r>s0', 'm', 'h'], ['r>s1', 'm', 'h']] },
+    { c: '線性運算（XOR、ShiftRows、MixColumns）可以對每份<b>分開</b>做。功耗只看得到隨機的 share。', on: ['f0', 'f1'], pk: [['s0>f0', '', 's'], ['s1>f1', '', 's']] },
+    { c: 'S-box 是非線性，兩份必須互相運算 → 用 DOM 閘：交叉項先加入新的隨機數，<b>再過暫存器</b>才合併。', on: ['dom'], pk: [['s1>dom', 'cross', 'h']] },
+    { c: '硬體陷阱：<b>glitch</b>。組合邏輯中兩份訊號不同時抵達，瞬間的組合會洩漏 x。所以合併前一定要用暫存器隔開。', bad: ['dom'] },
+    { c: '最後才重組結果。d 階保護需要 d+1 份 share，面積與隨機數需求隨之上升。', ok: ['out'], pk: [['f0>out', 'y₀', 's'], ['f1>out', 'y₁', 's']] }] });
+
+  A('fiprot', { h: 300, n: {
+    in: [20, 115, 100, 50, '輸入', 'ns'], a: [160, 40, 140, 50, 'AES Core A', 'hw'], b: [160, 190, 140, 50, 'AES Core B\n(冗餘)', 'hw'],
+    cm: [345, 115, 110, 50, '比較器', 'hw'], out: [500, 40, 120, 50, '輸出', 'sec'], al: [500, 160, 120, 60, '警報\n→ 零化 + 鎖死', 'atk'],
+    sn: [345, 235, 150, 50, '感測器\n電壓 / 時脈 / 光', 'plain'] },
+  e: [['in', 'a'], ['in', 'b'], ['a', 'cm'], ['b', 'cm'], ['cm', 'out'], ['cm', 'al'], ['sn', 'al']],
+  s: [
+    { c: '故障注入的目標：讓運算出錯（例如 Bellcore 攻擊 RSA-CRT）或跳過安全檢查。對策一：<b>空間冗餘 DMR</b>。', on: ['a', 'b'] },
+    { c: '兩份相同電路同時計算。', pk: [['in>a', 'x', 'd'], ['in>b', 'x', 'd'], ['a>cm', 'y', 'h', { dl: 700 }], ['b>cm', 'y', 'h', { dl: 700 }]] },
+    { c: '結果一致才輸出。', ok: ['out'], pk: [['cm>out', 'y', 's']] },
+    { c: '局部雷射 / EMFI 只打到其中一顆 → 結果不同 → <b>不輸出錯誤結果</b>（錯誤結果正是攻擊者要的），觸發警報。', bad: ['a', 'al'], pk: [['a>cm', "y'", 'a'], ['b>cm', 'y', 'h'], ['cm>al', '≠', 'a', { dl: 900 }]], set: { a: 'AES Core A\n⚡ 被打錯' } },
+    { c: '缺點：全域毛刺可能讓兩份<b>錯得一樣</b>。所以兩份要用不同編碼或錯開時間（時間冗餘、反相資料），再加上感測器。', on: ['cm'], set: { a: 'AES Core A' } },
+    { c: '感測器在故障當下就偵測，與 DMR 互補。警報要 fail-secure：<b>零化 + 鎖死</b>，不能只設一個軟體可清的 flag。', bad: ['al'], pk: [['sn>al', 'glitch!', 'a']] }] });
+
+  A('axi', { h: 280, n: {
+    m1: [20, 25, 140, 45, 'CPU (Secure)', 'sec'], m2: [20, 105, 140, 45, 'CPU (Linux)', 'ns'], m3: [20, 185, 140, 50, 'DMA\nMaster ID = 5', 'ns'],
+    ic: [205, 95, 100, 60, 'Interconnect', 'hw'], fl: [345, 60, 140, 130, 'Slave 前端檢查\nAxPROT[1]\nMaster ID\n位址範圍', 'hw'],
+    rg: [520, 40, 100, 50, 'Crypto\n暫存器', 'sec'], er: [520, 160, 100, 50, 'SLVERR\n/ RAZ-WI', 'atk'] },
+  e: [['m1', 'ic'], ['m2', 'ic'], ['m3', 'ic'], ['ic', 'fl'], ['fl', 'rg', '放行'], ['fl', 'er', '拒絕']],
+  s: [
+    { c: 'Crypto IP 的 AXI slave 不能只解碼位址，還要檢查<b>交易屬性</b>。', on: ['fl'] },
+    { c: 'Secure CPU 寫金鑰相關暫存器：NS=0 → 放行。', ok: ['rg'], pk: [['m1>ic', 'NS=0', 's'], ['ic>fl', 'NS=0', 's', { dl: 600 }], ['fl>rg', 'W', 's', { dl: 1200 }]] },
+    { c: 'Linux 寫同一個位址：NS=1 → 依政策回 SLVERR（方便除錯）或 RAZ/WI（不透露暫存器存在）。', bad: ['er'], pk: [['m2>ic', 'NS=1', 'd'], ['ic>fl', 'NS=1', 'd', { dl: 600 }], ['fl>er', '✗', 'a', { dl: 1200 }]] },
+    { c: 'Master ID 過濾：只允許指定 master（例如 Secure DMA）碰資料埠，其他 master 一律拒絕。', bad: ['er'], pk: [['m3>ic', 'ID=5', 'd'], ['ic>fl', 'ID=5', 'd', { dl: 600 }], ['fl>er', '✗', 'a', { dl: 1200 }]] },
+    { c: '硬體細節：讀、寫通道（AR / AW）<b>各自檢查</b>；burst 跨 Secure / NS 邊界整筆拒絕；被拒的寫入<b>不能有任何副作用</b>（不能先寫了一半）。', on: ['fl'] },
+    { c: '錯誤回應本身也會洩漏：「存在但被拒」vs「不存在」。對未授權者一律回同一種回應最安全。', on: ['er'] }] });
+
+  A('lock', { h: 290, n: {
+    sw: [20, 115, 110, 55, '軟體', 'ns'], cf: [200, 25, 170, 55, 'CFG 暫存器\nKEY_SEL = 2', 'hw'], lk: [200, 125, 170, 50, 'LOCK bit = 0', 'key'],
+    rs: [200, 220, 170, 50, 'SW_RESET', 'plain'], por: [450, 220, 170, 50, 'POR（上電重置）', 'sec'], nt: [450, 25, 170, 55, '鎖住後：\n寫入一律忽略', 'plain'] },
+  e: [['sw', 'cf', 'write'], ['sw', 'lk', 'set'], ['sw', 'rs'], ['lk', 'cf', 'gate', { lo: [24, 0] }], ['rs', 'lk', 'clear?', { lo: [30, 0] }], ['por', 'lk', 'clear', { lo: [10, -10] }], ['cf', 'nt', '', { dash: 1 }]],
+  s: [
+    { c: '開機時 Secure FW 先把組態設好。', on: ['cf'], pk: [['sw>cf', 'KEY_SEL=2', 'd']] },
+    { c: '接著寫 LOCK=1。LOCK 是 <b>write-once / sticky</b>：只能 0→1。', on: ['lk'], pk: [['sw>lk', 'LOCK=1', 'd']], set: { lk: 'LOCK bit = 1' } },
+    { c: '之後任何人（包括被攻破的 Secure 軟體）想改 CFG，都被硬體忽略。', on: ['nt'], pk: [['sw>cf', 'KEY_SEL=0', 'a', { stop: 0.7 }]] },
+    { c: '陷阱：SW_RESET 把整個 IP 連同 LOCK 一起清掉 → 攻擊者先觸發軟體重置再改設定，<b>鎖形同虛設</b>。', bad: ['lk', 'rs>lk'], pk: [['sw>rs', 'reset', 'a'], ['rs>lk', 'clear', 'a', { dl: 700 }]], set: { lk: 'LOCK bit = 0 ！' } },
+    { c: '正解：LOCK 只接 <b>POR</b>（或 lifecycle 重置），不接 SW_RESET。SW_RESET 只清資料路徑，並同時零化金鑰。', ok: ['lk'], pk: [['rs>lk', '無效', 'a', { stop: 0.5 }], ['por>lk', 'only POR', 's', { dl: 600 }]], set: { lk: 'LOCK bit = 1' } }] });
+
+  A('dma', { h: 300, n: {
+    dv: [20, 25, 150, 50, 'Linux 驅動', 'ns'], ds: [20, 145, 150, 70, 'DMA Descriptor\n(放在 DRAM)\nsrc / dst / len', 'mem'],
+    dm: [245, 100, 140, 60, 'Crypto DMA', 'hw'], ae: [460, 25, 160, 45, 'AES 引擎', 'sec'], sm: [460, 125, 160, 50, 'Secure 記憶體', 'sec'], nm: [460, 225, 160, 50, 'NS 記憶體', 'ns'] },
+  e: [['dv', 'ds', 'write'], ['dm', 'ds', 'fetch'], ['dm', 'ae'], ['dm', 'sm'], ['dm', 'nm']],
+  s: [
+    { c: '驅動在 DRAM 寫好 descriptor，DMA 自己去讀。', on: ['ds'], pk: [['dv>ds', 'src,dst,len', 'd']] },
+    { c: 'Crypto DMA 抓 descriptor。危險在於：如果 DMA <b>用自己的 Secure 身分</b>（NS=0）去搬資料……', on: ['dm'], pk: [['dm>ds', 'desc', 'm', { rev: 1 }]], set: { dm: 'Crypto DMA\n(用 NS=0 存取)' } },
+    { c: '……NS 軟體只要把 dst 指向 Secure 記憶體，就能借 DMA 之手寫進去——典型的 <b>Confused Deputy</b>。', bad: ['sm'], pk: [['dm>sm', 'NS=0 寫入', 'a']] },
+    { c: '正解：DMA 發出的交易繼承<b>發起者</b>的安全屬性；NS 的工作只能碰 NS 記憶體。', ok: ['nm'], pk: [['dm>sm', 'NS=1', 'a', { stop: 0.6 }], ['dm>nm', 'NS=1', 'd', { dl: 400 }]], set: { dm: 'Crypto DMA\n(繼承 NS=1)' } },
+    { c: 'Descriptor 放在 DRAM，執行中可被竄改（TOCTOU）→ DMA 要<b>一次讀進內部、鎖存後</b>才驗證與使用。', bad: ['ds'], set: { ds: 'DMA Descriptor\nlen 被偷改' } },
+    { c: '工作結束或中止時清除內部 FIFO 與緩衝，避免下一個工作（可能是 NS）讀到上一個 Secure 工作的<b>殘留資料</b>。', on: ['dm'], set: { ds: 'DMA Descriptor\n(放在 DRAM)\nsrc / dst / len', dm: 'Crypto DMA\nFIFO 已清除' } }] });
+
+  A('tzasc', { h: 300, n: {
+    bl: [20, 230, 130, 55, 'BL2 開機設定', 'key'], cpu: [20, 105, 130, 55, 'CPU / Masters', 'hw'],
+    za: [210, 40, 140, 60, 'TZASC\nDRAM region 表', 'hw'], zp: [210, 175, 140, 60, 'TZPC\n周邊安全屬性', 'hw'],
+    ds: [410, 20, 210, 50, 'DRAM Region 1 (Secure)\nOP-TEE', 'sec'], dn: [410, 85, 210, 45, 'DRAM Region 0 (NS)：Linux', 'ns'],
+    ua: [410, 180, 95, 50, 'UART\n(NS)', 'ns'], cr: [525, 180, 95, 50, 'Crypto IP\n(Secure)', 'sec'] },
+  e: [['bl', 'za', '設定', { lo: [-14, 0] }], ['bl', 'zp', '設定'], ['cpu', 'za'], ['cpu', 'zp'], ['za', 'ds'], ['za', 'dn'], ['zp', 'ua'], ['zp', 'cr']],
+  s: [
+    { c: '開機早期由 Secure FW 設定：<b>TZASC</b> 把 DRAM 切成多個 region，<b>TZPC</b> 決定每個周邊是 Secure 還是 NS。', on: ['bl'], pk: [['bl>za', 'regions', 'k'], ['bl>zp', 'S / NS', 'k']] },
+    { c: '設完立刻<b>上鎖</b>（lockdown），之後連 Secure 軟體出 bug 都改不動。', on: ['za', 'zp'], set: { bl: 'BL2 設定完成\n已上鎖' } },
+    { c: 'Linux 存取 NS region：放行。', ok: ['dn'], pk: [['cpu>za', 'NS=1', 'd'], ['za>dn', 'NS=1', 'd', { dl: 600 }]] },
+    { c: 'Linux 存取 OP-TEE 所在的 Secure region：TZASC 擋下並回錯誤 / 發中斷。', bad: ['ds'], pk: [['cpu>za', 'NS=1', 'd'], ['za>ds', '✗', 'a', { dl: 600, stop: 0.6 }]] },
+    { c: 'TZPC 把 Crypto IP 設成 Secure 周邊，NS 交易進不去。IP 自己的 slave 檢查是第二道防線——<b>縱深防禦</b>。', bad: ['cr'], pk: [['cpu>zp', 'NS=1', 'd'], ['zp>cr', '✗', 'a', { dl: 600, stop: 0.6 }]] }] });
+
+  A('dft', { h: 290, n: {
+    t: [20, 115, 130, 55, '測試機 / JTAG', 'atk'], lc: [205, 20, 150, 50, 'Lifecycle 狀態', 'key'], gt: [205, 115, 150, 60, '測試存取閘\n(依狀態 + 認證)', 'hw'],
+    sc: [420, 25, 200, 55, 'Scan Chain\n(含金鑰暫存器)', 'key'], zr: [420, 120, 200, 50, '切換前先零化', 'sec'], db: [420, 215, 200, 50, 'Debug Port (CPU)', 'ns'] },
+  e: [['t', 'gt'], ['lc', 'gt'], ['gt', 'sc'], ['gt', 'zr'], ['gt', 'db']],
+  s: [
+    { c: 'Scan 把所有正反器串成移位暫存器，測試機可以<b>移入 / 移出全部狀態</b>——包含金鑰暫存器。這是天生的後門。', on: ['sc'] },
+    { c: '工廠測試階段需要 scan，而此時晶片裡還沒有秘密。', ok: ['sc'], pk: [['t>gt', 'scan_en', 'h'], ['gt>sc', 'shift', 'h', { dl: 700 }]], set: { lc: 'Lifecycle：TEST' } },
+    { c: '出貨後 lifecycle 進 PROD，硬體閘門關閉 scan 與 JTAG。', bad: ['gt>sc'], pk: [['t>gt', 'scan_en', 'a'], ['gt>sc', '✗', 'a', { dl: 700, stop: 0.6 }]], set: { lc: 'Lifecycle：PROD' } },
+    { c: '就算能進測試模式（例如 RMA 退貨分析），硬體也要在<b>切換瞬間先零化</b>金鑰暫存器，並讓 OTP 秘密不可讀。', ok: ['zr'], pk: [['gt>zr', 'zeroize', 's']], set: { lc: 'Lifecycle：RMA' } },
+    { c: 'Debug 埠用挑戰-回應認證開啟，且預設只開 NS debug；Secure debug 需要更高權限。', on: ['db'], pk: [['t>gt', 'auth token', 'h'], ['gt>db', 'NS debug', 'd', { dl: 700 }]], set: { lc: 'Lifecycle：PROD' } }] });
+
+  A('rpmb', { h: 260, n: {
+    tee: [20, 40, 150, 55, 'TEE\n(持有 RPMB Key)', 'sec'], ree: [240, 40, 150, 55, 'Linux 轉送\n(不可信)', 'ns'],
+    em: [460, 25, 160, 85, 'eMMC RPMB\n同一把 Key\n寫入計數器 = 7', 'mem'], at: [240, 180, 150, 55, '攻擊者\n錄下舊封包', 'atk'] },
+  e: [['tee', 'ree'], ['ree', 'em'], ['at', 'em', '重放']],
+  s: [
+    { c: 'RPMB：eMMC 裡的特殊分區，與 TEE 共享一把 HMAC key（產線寫入一次），並有<b>只增不減的寫入計數器</b>。', on: ['em'] },
+    { c: 'TEE 寫入時把資料 + 目前計數值一起算 HMAC。Linux 只負責轉送：看得到，改不了。', pk: [['tee>ree', 'data+cnt7+MAC', 's'], ['ree>em', 'data+cnt7+MAC', 'd', { dl: 800 }]] },
+    { c: 'eMMC 驗 MAC 與計數值正確 → 寫入並把計數器 +1。', ok: ['em'], set: { em: 'eMMC RPMB\n寫入成功\n寫入計數器 = 8' } },
+    { c: '攻擊者重放舊的寫入封包：計數器已是 8，封包裡的 7 對不上 → <b>拒絕</b>。', bad: ['at>em'], pk: [['at>em', 'cnt7（舊）', 'a', { stop: 0.8 }]] },
+    { c: '讀取時 TEE 帶 nonce，eMMC 的回應也帶 MAC → Linux 無法拿舊資料冒充。Crypto IP 要提供 HMAC-SHA256，且 RPMB key 最好放在 key slot 不出引擎。', pk: [['tee>ree', 'nonce', 's'], ['ree>em', 'nonce', 'd', { dl: 700 }], ['ree>em', 'data+MAC', 'm', { rev: 1, dl: 1600 }]] }] });
+
+  A('drm', { h: 290, n: {
+    cdm: [20, 20, 150, 50, 'Widevine CDM\n(TA)', 'sec'], kl: [220, 20, 140, 50, 'Key Ladder\n→ Key Slot', 'key'],
+    net: [20, 120, 150, 50, '加密影片\n(CENC)', 'ns'], de: [220, 120, 140, 50, '解密引擎', 'sec'],
+    sb: [405, 115, 110, 60, 'Secure Buffer\n(TZASC 保護)', 'sec'], vd: [545, 115, 80, 60, 'Decoder\n→ 螢幕', 'sec'],
+    lx: [405, 225, 110, 50, 'Linux', 'atk'] },
+  e: [['net', 'de', '密文'], ['cdm', 'kl', 'license'], ['kl', 'de', 'key'], ['de', 'sb', '明文'], ['sb', 'vd'], ['lx', 'sb']],
+  s: [
+    { c: '影片在 Linux 這一側從頭到尾都是<b>密文</b>。', pk: [['net>de', 'encrypted', 'd']] },
+    { c: 'CDM 在 TEE 裡驗證授權，經 Key Ladder 把 content key 放進 key slot。', on: ['cdm', 'kl'], pk: [['cdm>kl', 'license', 's'], ['kl>de', 'key', 'k', { dl: 700 }]] },
+    { c: '解密後的明文<b>直接寫進 Secure Buffer</b>，不回到 NS 記憶體。', on: ['sb'], pk: [['de>sb', 'frame', 's']] },
+    { c: 'Decoder 與 Display 是 Secure master，直接讀 Secure Buffer。', ok: ['vd'], pk: [['sb>vd', 'frame', 's']] },
+    { c: 'Linux 想截取明文影格：TZASC 擋下。<b>Widevine L1</b> = 解密 + 解碼都在硬體保護路徑內。', bad: ['lx>sb'], pk: [['lx>sb', 'read', 'a', { stop: 0.65 }]] },
+    { c: 'HDMI 輸出還要 HDCP。對 Crypto IP 的需求：CTR / CBCS 模式、subsample 加密、高吞吐、<b>輸出只能寫 Secure 位址</b>。', on: ['de'] }] });
+
+  A('att', { h: 290, n: {
+    bm: [20, 30, 150, 55, '開機量測\n(Hash 值 / DICE)', 'sec'], ak: [20, 140, 150, 55, '證明私鑰\n(Keybox / 衍生)', 'key'],
+    te: [220, 80, 140, 65, 'TEE\n簽署 Quote', 'sec'], sv: [430, 80, 190, 65, '驗證伺服器\n(製造商憑證鏈)', 'hw'],
+    ok: [430, 215, 90, 50, '放行', 'sec'], no: [530, 215, 90, 50, '拒絕', 'atk'] },
+  e: [['bm', 'te'], ['ak', 'te'], ['te', 'sv', '經 Linux 轉送', { bend: -28 }], ['sv', 'te', '', { bend: -28 }], ['sv', 'ok'], ['sv', 'no']],
+  s: [
+    { c: '伺服器先送一個隨機 <b>nonce</b>（防止重放舊報告）。', on: ['sv'], pk: [['sv>te', 'nonce', 'h']] },
+    { c: 'TEE 收集開機量測值，用<b>只在 TEE 內可用</b>的證明私鑰簽署（量測 + nonce）。', on: ['te'], pk: [['bm>te', 'hashes', 'm'], ['ak>te', 'sign', 'k']] },
+    { c: '簽好的 Quote 經 Linux 轉送給伺服器——Linux 改不了內容。', pk: [['te>sv', 'Quote', 's']] },
+    { c: '伺服器用製造商憑證鏈驗簽，比對量測值是否為已知良好版本 → 放行（例如發 DRM 授權）。', ok: ['ok'], pk: [['sv>ok', '✓', 's']] },
+    { c: '韌體被改 → 量測值不同 → 拒絕。這也是為何證明私鑰必須硬體保護：<b>私鑰外流 = 任何人都能偽造好看的報告</b>。', bad: ['bm', 'no'], pk: [['sv>no', '✗', 'a']], set: { bm: '開機量測\n(韌體被改過)' } }] });
+})();
 // ================= 硬體安全：介面 =================
 (() => {
   const root = document.getElementById('hsRoot');
@@ -2076,7 +2560,7 @@ ${svgBars(Array.from(c), { h: 140, color: i => i === k ? C_ERR : C_ACC, label: '
 .hs-side button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; font: 0.85rem/1.35 var(--sans); color: var(--fg); cursor: pointer; }
 .hs-side button:hover { background: var(--well); }
 .hs-side button[aria-current="true"] { background: var(--accent); color: var(--accent-ink); }
-.hs-side button[hidden] { display: none; }
+.hs-side button[hidden] { display: none; } .hs-vz { margin-left: 4px; font-size: 0.65rem; color: var(--accent); vertical-align: 1px; } .hs-side button[aria-current="true"] .hs-vz { color: inherit; }
 .hs-pick { display: none; } @media (max-width: 900px) { .hs-pick { display: block; width: 100%; } }
 .hs-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .hs-body { font-size: 0.95rem; line-height: 1.8; gap: 6px !important; }
@@ -2155,7 +2639,7 @@ table.hs-mx td { text-align: center; } table.hs-mx small { font-size: 0.68rem; c
   document.head.appendChild(css);
 
   // ---------- 版面 ----------
-  root.innerHTML = `<div class="card hs-side" id="hsSide"><input type="search" id="hsFind" placeholder="搜尋內容…" aria-label="搜尋主題內容"><div class="hs-prog" id="hsProg"></div>${SECS.map(([s, n]) => `<h4>${n}</h4>` + T.filter(t => t.sec === s).map(t => `<button type="button" data-id="${t.id}">${T.indexOf(t) + 1}. ${esc(t.title)}</button>`).join('')).join('')}</div>
+  root.innerHTML = `<div class="card hs-side" id="hsSide"><input type="search" id="hsFind" placeholder="搜尋內容…" aria-label="搜尋主題內容"><div class="hs-prog" id="hsProg"></div>${SECS.map(([s, n]) => `<h4>${n}</h4>` + T.filter(t => t.sec === s).map(t => `<button type="button" data-id="${t.id}">${T.indexOf(t) + 1}. ${esc(t.title)}${window.HSVIZ && HSVIZ.D && HSVIZ.D[t.id] ? '<span class="hs-vz" title="有動畫圖解">▶</span>' : ''}</button>`).join('')).join('')}</div>
 <div class="hs-main"><select class="hs-pick" id="hsPick" aria-label="主題">${SECS.map(([s, n]) => `<optgroup label="${n}">${T.filter(t => t.sec === s).map(t => `<option value="${t.id}">${T.indexOf(t) + 1}. ${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select>
 <div class="card hs-body" id="hsBody"></div><div class="card hs-demo" id="hsDemo" hidden></div><div class="card" id="hsCode"></div>
 <div class="hs-row"><button type="button" class="b sm" id="hsPrev">← 上一個主題</button><span style="flex:1"></span><button type="button" class="b sm" id="hsNext">下一個主題 →</button></div></div>`;
@@ -2170,6 +2654,7 @@ table.hs-mx td { text-align: center; } table.hs-mx small { font-size: 0.68rem; c
     document.querySelectorAll('#hsSide button').forEach(b => b.setAttribute('aria-current', b.dataset.id === t.id));
     $q('hsPick').value = t.id;
     $q('hsBody').innerHTML = `<div class="hs-bhead"><span class="sec">${SECS.find(s => s[0] === t.sec)[1]} · ${cur + 1} / ${T.length}<span class="hs-role">視角：${esc(t.role)}</span></span><button type="button" class="b sm hs-done-btn" id="hsDone" aria-pressed="${DONE.has(t.id)}">${DONE.has(t.id) ? '✓ 已掌握' : '標記為已掌握'}</button></div><h2>${esc(t.title)}</h2>` + md(t.h);
+    if (window.HSVIZ && HSVIZ.D && HSVIZ.D[t.id]) { const h2 = $q('hsBody').querySelector('h2'); h2.insertAdjacentHTML('afterend', '<h3 class="hv-t">一圖看懂<span>逐步動畫，可播放或一步步看</span></h3><div class="hv-host"></div>'); HSVIZ.render($q('hsBody').querySelector('.hv-host'), t.id); }
     $q('hsDone').onclick = () => { if (DONE.has(t.id)) DONE.delete(t.id); else DONE.add(t.id); try { localStorage.setItem('hexlab-hs-done', JSON.stringify([...DONE])); } catch (e) {} paintDone(); const b = $q('hsDone'); b.setAttribute('aria-pressed', DONE.has(t.id)); b.textContent = DONE.has(t.id) ? '✓ 已掌握' : '標記為已掌握'; };
     const dm = $q('hsDemo'), fresh = dm.cloneNode(false); dm.replaceWith(fresh);
     if (t.demo && DEMOS[t.demo]) { fresh.hidden = false; fresh.innerHTML = `<h3 class="hs-sech">${DEMO_T[t.demo]}</h3><div></div>`; DEMOS[t.demo](fresh.lastChild); }
