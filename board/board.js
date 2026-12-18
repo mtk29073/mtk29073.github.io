@@ -53,6 +53,8 @@
     mod: { n: '自訂模組', ic: '▭', def: 'my_module\nin: clk, rst_n, din[7:0]\nout: dout[7:0], valid\n功能：自己寫', ml: true, hint: '第一行模組名稱；in: / out: / bot: 後面用逗號列出接腳（名稱含 clk 會畫時脈符號）；其他行是功能說明', hw: true },
     bus: { n: '匯流排', ic: '⇔', def: 'AXI', ml: true, hint: '寫在箭頭上的字，例如 APB、AXI、AHB；第二行起會寫在箭頭下方。選取後可轉向、換箭頭、拉右端改長度' },
     rom: { n: 'ROM', ic: 'ROM', def: 'ROM 16x8\n0: 3A\n1: 7F\n2: 00\n3: C5', ml: true, hint: '第一行名稱（加 clk 變同步 ROM）；之後每行 位址: 資料；選取後點列可標記', hw: true },
+    sync: { n: '2FF 同步', ic: '2FF', def: 'SYNC 2', ml: true, hint: '第一行：SYNC 2（級數 2～4），加 rst 會多出重置腳；第二行起是備註', hw: true },
+    afifo: { n: 'AFIFO', ic: 'AF', def: 'AFIFO 8\nA B C', ml: true, hint: '第一行：AFIFO 深度；第二行是目前內容（前→後）。左邊寫入時脈域、右邊讀取時脈域', hw: true },
     pin: { n: '輸入埠', ic: 'IN', def: 'a', hint: '訊號名稱', hw: true },
     pout: { n: '輸出埠', ic: 'OUT', def: 'y', hint: '訊號名稱', hw: true },
   });
@@ -62,6 +64,7 @@
       .map(([g, ks]) => [g, ks.map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))]),
     hw: [['模組與匯流排', ['mod', 'bus'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))], ['邏輯閘', GATES.map(g => ({ type: 'gate', text: g, n: g, gate: g }))],
       ['時序電路', ['dff', 'latch', 'reg', 'cnt', 'state', 'wave'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))],
+      ['CDC 跨時脈', ['sync', 'afifo'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))],
       ['組合電路', ['mux', 'demux', 'dec', 'adder', 'alu', 'cmp'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))],
       ['記憶體與 IO', ['sram', 'rom', 'fifo', 'pin', 'pout'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))]],
   };
@@ -207,6 +210,20 @@
       case 'rom': { const rows = rest.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s*(?::|=)\s*(.*)$/); return m ? [m[1], m[2]] : [l, '']; });
         const tb = rows.length ? `<table class="hw-mem">${rows.map(([a, d], i) => `<tr class="${hl.includes(String(i)) ? 'hl' : ''}" data-k="${i}"><td>${esc(a)}</td><td>${esc(d)}</td></tr>`).join('')}</table>` : '';
         return blk({ title: name('ROM', ['clk']), ins: [...(has('clk') ? [CLK] : []), 'CE', 'OE', 'ADDR'], outs: ['DOUT'], extra: tb }); }
+      case 'sync': {
+        const n = num(/(\d+)/, 2, 2, 4), W = 34, G = 18, w = n * W + (n - 1) * G + 8, h = 54;
+        let g = '';
+        for (let i = 0; i < n; i++) { const x = 4 + i * (W + G);
+          g += `<rect x="${x}" y="4" width="${W}" height="34" rx="2"/><text x="${x + 4}" y="16">D</text><text x="${x + W - 4}" y="16" class="r">Q</text><path class="k" d="M${x} 27l6 4-6 4"/>`;
+          if (i) g += `<path class="o" d="M${x - G} 12H${x}"/>`;
+          g += `<path class="o" d="M${x + 3} 33V48"/>`; }
+        g += `<path class="o" d="M7 48H${4 + (n - 1) * (W + G) + 3}"/>`;
+        return blk({ title: name('2FF SYNC', ['rst']).replace(/^SYNC\s*\d*/i, n + 'FF SYNC'), ins: ['D', CLK], outs: ['Q'], bot: has('rst') ? ['RST'] : [], cls: 'sync',
+          extra: `<svg class="hw-sy" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${g}</svg>${note}` }); }
+      case 'afifo': { const d = num(/(\d+)/, 8, 1, 16), vals = splitVals(rest);
+        const cellsH = `<div class="hw-fifo">${Array.from({ length: d }, (_, i) => `<span class="${i < vals.length ? '' : 'e'}${hl.includes(String(i)) ? ' hl' : ''}" data-k="${i}">${esc(vals[i] ?? '')}</span>`).join('')}</div>`
+          + `<span class="hw-fl">front → rear　${vals.length}/${d}</span><span class="hw-cdc"><b>wclk 域</b><i></i><b>rclk 域</b></span><span class="hw-fl">wptr / rptr 轉 Gray 碼，經 2FF 同步到對方時脈域</span>`;
+        return blk({ title: head || 'AFIFO', ins: [{ n: 'WCLK', clk: true }, 'WRST_N', 'WINC', 'WDATA', 'WFULL'], outs: ['RDATA', 'REMPTY', 'RINC', 'RRST_N', { n: 'RCLK', clk: true }], extra: cellsH, cls: 'afifo' }); }
       case 'pin': return blk({ title: head || 'in', outs: [{ n: 'out', label: '' }], shape: 'pin', cls: 'io' });
       case 'pout': return blk({ title: head || 'out', ins: [{ n: 'in', label: '' }], shape: 'pout', cls: 'io' });
     }
@@ -824,6 +841,15 @@
 .bd-seg{display:flex;border-right:1px solid var(--line)}
 .bd-seg button{padding:6px 9px;font-family:var(--mono)}
 .bd-seg button.on{background:var(--accent);color:var(--accent-ink)}
+.hw-sy{display:block;overflow:visible}
+.hw-sy rect{fill:var(--panel);stroke:var(--c);stroke-width:1.6}
+.hw-sy path.o{fill:none;stroke:var(--c);stroke-width:1.6}
+.hw-sy path.k{fill:none;stroke:var(--c);stroke-width:1.3}
+.hw-sy text{font:600 9px var(--mono);fill:var(--muted)}.hw-sy text.r{text-anchor:end}
+.hw-cdc{display:flex;align-items:center;gap:8px;font:600 10px var(--mono);color:var(--muted)}
+.hw-cdc i{width:2px;height:16px;border-left:2px dashed var(--c)}
+.hw.afifo .hw-out .hw-p.clk{padding-left:6px;padding-right:13px}
+.hw.afifo .hw-out .hw-p.clk::after{left:auto;right:0;border-left:0;border-right:7px solid var(--c)}
 .bd-pi b.sm{font-size:10px;letter-spacing:-.02em}
 .bd-pi b.g svg{width:40px;height:24px}
 .bd-pi b.g svg path,.bd-pi b.g svg circle{fill:none;stroke:var(--fg);stroke-width:2.4}
