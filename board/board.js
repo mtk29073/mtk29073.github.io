@@ -79,6 +79,7 @@
     arb: { n: 'Arbiter', ic: 'ABT', def: 'ARB 4 RR\n目前 GNT：M1', ml: true, hint: '第一行：ARB 數量 規則（RR 輪流、FIXED 固定優先、LRU…）；第二行起是說明', hw: true },
     bridge: { n: 'Bridge', ic: 'BRG', def: 'AXI2APB', ml: true, hint: '第一行寫兩種匯流排，例如 AXI2APB、AHB to APB、AXI->AHB；第二行起是說明', hw: true },
     adec: { n: '位址解碼', ic: 'DEC', def: 'ADDR DEC\n0x0000~0x0FFF | SRAM\n0x1000~0x1FFF | AES\n0x2000~0x2FFF | UART\nother | DEFAULT (err)', ml: true, hint: '第一行名稱；之後每行 位址區段 | slave 名稱，每行對應一個 SEL 輸出；選取後點列可標記', hw: true },
+    frame: { n: '大框', ic: '⬚', def: 'Crypto engine', ml: true, hint: '框的名稱（第二行起是小字說明）。框是透明的，可以把 IP 拉進去；拖框的標題或邊框會連同框裡的元件一起移動；拉邊框改大小' },
     person: { n: '人物', ic: '☺', def: 'Alice', hint: '人物名稱' },
     key: { n: '金鑰', ic: '⚿', def: 'Public Key', ml: true, hint: '第一行是名稱；第二行起可寫金鑰值，例如 (e, n)' },
     doc: { n: '文件', ic: '▯', def: 'Plaintext\nHello Bob!', ml: true, hint: '第一行是文件名稱；第二行起是內容' },
@@ -89,7 +90,7 @@
   const PAL = {
     sw: [['文字', ['title', 'text', 'code', 'note']], ['線性', ['array', 'str', 'ptr', 'stack', 'queue']], ['查表', ['dict', 'set', 'grid', 'var']], ['節點', ['tree', 'list', 'graph']], ['表格', ['table']]]
       .map(([g, ks]) => [g, ks.map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))]),
-    hw: [['模組與匯流排', ['blank', 'mod', 'bus'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))],
+    hw: [['模組與匯流排', [{ type: 'frame', n: '大框', ic: '⬚', text: 'Crypto engine', w: 520, h: 320 }, ...['blank', 'mod', 'bus'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))]],
       ['匯流排互連', ['arb', 'bridge', 'adec'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))], ['邏輯閘', GATES.map(g => ({ type: 'gate', text: g, n: g, gate: g }))],
       ['時序電路', ['dff', 'latch', 'reg', 'cnt', 'state', 'wave'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))],
       ['CDC 跨時脈', ['sync', 'afifo'].map(k => ({ type: k, n: T[k].n, ic: T[k].ic }))],
@@ -102,8 +103,8 @@
       { type: 'kslot', n: 'KeySlot', ic: 'KS', c: 1 }, { type: 'ssram', n: 'Secure SRAM', ic: 'SRM', c: 3 }, { type: 'otp', n: 'OTP', ic: 'OTP', c: 7 }, { type: 'dram', n: 'DRAM', ic: 'MAP', c: 0 }]],
     ['角色', [{ type: 'person', k: 'alice', text: 'Alice', n: 'Alice', c: 6 }, { type: 'person', k: 'bob', text: 'Bob', n: 'Bob', c: 0 }, { type: 'person', k: 'hacker', text: 'Hacker', n: 'Hacker', c: 8 }]],
     ['金鑰與資料', [{ type: 'key', k: 'pub', text: 'Public Key', n: '公鑰', c: 2 }, { type: 'key', k: 'priv', text: 'Private Key', n: '私鑰', c: 3 }, { type: 'key', k: 'sym', text: 'Key', n: '對稱金鑰', c: 1 },
-      { type: 'doc', k: 'plain', text: 'Plaintext\nHello Bob!', n: '明文', c: 0 }, { type: 'doc', k: 'cipher', text: 'Ciphertext\n8F3A 9C01\nE4B7 22D9\n5A0C 71FE', n: '密文', c: 3 }]],
-    ['標註', [{ type: 'arrow', n: '箭頭', ic: '→', c: 8 }, { type: 'layer', n: '分層線', ic: '┄', c: 8, w: 720 }]],
+      { type: 'doc', k: 'plain', text: 'Plaintext\nHello Bob!', n: '明文', c: 0 }, { type: 'doc', k: 'cipher', text: 'Ciphertext\n8F3A 9C01\nE4B7 22D9\n5A0C 71FE', n: '密文', c: 3 }, { type: 'doc', k: 'sig', text: 'Signature\nECDSA-P256\nr: 3045 0221\ns: 00B7 9E4C', n: '簽章', c: 4 }]],
+    ['標註', [{ type: 'frame', n: '大框', ic: '⬚', text: 'Crypto engine', w: 520, h: 320 }, { type: 'arrow', n: '箭頭', ic: '→', c: 8 }, { type: 'layer', n: '分層線', ic: '┄', c: 8, w: 720 }]],
     ['系統', [{ type: 'ms', k: 'master', text: 'Master\nCPU', n: 'Master', ic: 'M', c: 4 }, { type: 'ms', k: 'slave', text: 'Slave\nCrypto IP', n: 'Slave', ic: 'S', c: 5 }, { type: 'server', text: 'Server', n: 'Server', c: 7 }, { type: 'math', n: '數學公式', ic: 'ƒx', c: 0 }]],
   ];
   const PALL = [...PAL.sw.flatMap(g => g[1]), ...PAL.hw.flatMap(g => g[1]), ...PAL.cr.flatMap(g => g[1])];
@@ -341,7 +342,7 @@
         <path class="lip" d="M36 48.5q4 3.2 8 0"/></svg>`;
     }
     if (type === 'key') return `<svg viewBox="0 0 84 40" class="cr-svg"><circle class="kb" cx="18" cy="20" r="14"/><circle class="kh" cx="14" cy="20" r="5"/><path class="kb" d="M31 15H80V25H72V33H64V25H58V31H50V25H31Z"/>${k === 'priv' ? '<path class="kx" d="M40 20h6"/>' : ''}</svg>`;
-    if (type === 'doc') return `<svg viewBox="0 0 40 48" class="cr-svg"><path class="pg" d="M2 2H28L38 12V46H2Z"/><path class="fd" d="M28 2V12H38"/><path class="ln" d="M8 20H32M8 27H32M8 34H24"/>${k === 'cipher' ? '<rect class="lk" x="21" y="31" width="14" height="11" rx="2"/><path class="lks" d="M24 31v-3a4 4 0 0 1 8 0v3"/>' : ''}</svg>`;
+    if (type === 'doc') return `<svg viewBox="0 0 40 48" class="cr-svg"><path class="pg" d="M2 2H28L38 12V46H2Z"/><path class="fd" d="M28 2V12H38"/><path class="ln" d="M8 20H32M8 27H32M8 34H24"/>${k === 'cipher' ? '<rect class="lk" x="21" y="31" width="14" height="11" rx="2"/><path class="lks" d="M24 31v-3a4 4 0 0 1 8 0v3"/>' : ''}${k === 'sig' ? '<path class="sq" d="M7 40q3-6 5 0t5-1 4 1"/><circle class="seal" cx="30" cy="37" r="6"/><path class="ck" d="M27.5 37l2 2 3.5-4"/>' : ''}</svg>`;
     if (type === 'server') { let u = ''; for (let i = 0; i < 5; i++) { const y = 10 + i * 20; u += `<rect class="u" x="8" y="${y}" width="48" height="16" rx="2"/><circle class="led${i === 2 ? ' a' : ''}" cx="15" cy="${y + 8}" r="2.2"/><path class="vent" d="M24 ${y + 5}H50M24 ${y + 8}H50M24 ${y + 11}H50"/>`; }
       return `<svg viewBox="0 0 64 118" class="cr-svg"><rect class="rack" x="2" y="2" width="60" height="112" rx="4"/>${u}<path class="ft" d="M8 114v3M56 114v3"/></svg>`; }
     if (type === 'lock') return `<svg viewBox="0 0 20 22" class="cr-svg"><rect class="lk" x="2" y="9" width="16" height="12" rx="2"/><path class="lks" d="M5.5 9V6a4.5 4.5 0 0 1 9 0v3"/></svg>`;
@@ -459,14 +460,15 @@
         v = v.replace(/^\s*(['"])([\s\S]*)\1\s*$/, '$2'); const ch = [...v];
         return `<div class="bd-row">${name ? `<span class="bd-name">${esc(name)}</span>` : ''}<div class="bd-cells bd-strc">${ch.length ? ch.map((c, i) => `<div class="bd-cell${hl.includes(String(i)) ? ' hl' : ''}" data-k="${i}"><b>${c === ' ' ? '<s>␣</s>' : esc(c)}</b><i>${i}</i></div>`).join('') : '<span class="bd-empty">"" 空字串</span>'}</div></div>`; }
       case 'dram': return dramHtml(it, hl);
+      case 'frame': { const ls = String(t).split('\n'); return `<div class="bd-frame"><span class="fr-l">${esc(ls[0] || '')}${ls.length > 1 ? `<small>${esc(ls.slice(1).join(' '))}</small>` : ''}</span><i class="fr-e t"></i><i class="fr-e r"></i><i class="fr-e b"></i><i class="fr-e l"></i></div>`; }
       case 'blank': return `<div class="bd-blank">${esc(t) || '&nbsp;'}</div>`;
       case 'arrow': return arrowHtml(it);
       case 'layer': { const ls = String(t).split('\n'), w = Math.max(120, it.w || 720);
         return `<div class="bd-layer" style="width:${w}px"><span class="ly-t">${esc(ls[0] || '')}</span><i class="ly-line"></i><span class="ly-b">${esc(ls.slice(1).join('\n'))}</span><i class="bd-rs ly" title="拖曳改長度"></i></div>`; }
       case 'person': return `<div class="cr-ic cr-person">${crIcon('person', it.k)}<span class="cr-l">${esc(t)}</span></div>`;
       case 'key': { const ls = String(t).split('\n'); return `<div class="cr-ic cr-key">${crIcon('key', it.k)}<span class="cr-l">${esc(ls[0])}</span>${ls.length > 1 ? `<span class="cr-s">${mathHtml(ls.slice(1).join('\n'))}</span>` : ''}</div>`; }
-      case 'doc': { const ls = String(t).split('\n'), ci = it.k === 'cipher';
-        return `<div class="cr-ic cr-doc"><div class="cr-paper${ci ? ' ci' : ''}"><svg viewBox="0 0 120 150" preserveAspectRatio="none"><path class="pg" d="M1 1H96L119 24V149H1Z"/><path class="fd" d="M96 1V24H119"/></svg><pre>${esc(ls.slice(1).join('\n'))}</pre>${ci ? '<span class="cr-lock">' + crIcon('lock') + '</span>' : ''}</div><span class="cr-l">${esc(ls[0])}</span></div>`; }
+      case 'doc': { const ls = String(t).split('\n'), ci = it.k === 'cipher' || it.k === 'sig', sg = it.k === 'sig';
+        return `<div class="cr-ic cr-doc"><div class="cr-paper${ci ? ' ci' : ''}${sg ? ' sg' : ''}"><svg viewBox="0 0 120 150" preserveAspectRatio="none"><path class="pg" d="M1 1H96L119 24V149H1Z"/><path class="fd" d="M96 1V24H119"/></svg><pre>${esc(ls.slice(1).join('\n'))}</pre>${sg ? '<svg class="cr-sig" viewBox="0 0 120 40"><path class="sq" d="M10 29q5-9 10-1t9-3 8 1 8-7 6 5 9-2"/><path class="ln" d="M8 34H62"/><circle class="seal" cx="96" cy="22" r="13"/><circle class="seal2" cx="96" cy="22" r="9.5"/><path class="ck" d="M90.5 22.5l4 4 7-8"/><path class="rb" d="M89 33l-3 8 5-2 3 4 2-8M103 33l3 8-5-2-3 4-2-8"/></svg>' : ci ? '<span class="cr-lock">' + crIcon('lock') + '</span>' : ''}</div><span class="cr-l">${esc(ls[0])}</span></div>`; }
       case 'server': { const ls = String(t).split('\n'); return `<div class="cr-ic cr-server">${crIcon('server')}<span class="cr-l">${esc(ls[0])}</span>${ls.length > 1 ? `<span class="cr-s">${esc(ls.slice(1).join('\n'))}</span>` : ''}</div>`; }
       case 'math': return `<div class="cr-math">${String(t).split('\n').map(l => `<div>${mathHtml(l) || '&nbsp;'}</div>`).join('')}</div>`;
       case 'gate': { const m = String(t).trim().toUpperCase().match(/^([A-Z]+)\s*(\d*)\s*(.*)$/) || [], k = GATES.includes(m[1]) ? m[1] : 'AND', g = gateSvg(k, +m[2] || 2);
@@ -481,10 +483,10 @@
   const sizable = it => !NOSIZE.includes(it.type);
   const SIZERS = '<i class="bd-sz e" title="左右拉長拉短"></i><i class="bd-sz w" title="左右拉長拉短"></i><i class="bd-sz s" title="上下拉長拉短"></i><i class="bd-sz se" title="拉大拉小"></i>';
   const itemHtml = it => { const sz = sizable(it), w = sz && it.w > 0 ? it.w : 0, h = sz && it.h > 0 ? it.h : 0;
-    return `<div class="bd-it bd-t-${it.type}${it.c ? ' cc' : ''}${w ? ' szw' : ''}${h ? ' szh' : ''}${sel && sel.kind === 'item' && sel.id === it.id ? ' sel' : ''}" data-id="${it.id}" style="left:${it.x}px;top:${it.y}px;--c:${COLORS[it.c || 0]}${w ? `;--w:${w}px` : ''}${h ? `;--h:${h}px` : ''}">${body(it)}${T[it.type]?.hw || ['bus', 'arrow', 'layer'].includes(it.type) ? '' : HANDLES}${sz ? SIZERS : ''}</div>`; };
+    return `<div class="bd-it bd-t-${it.type}${it.c ? ' cc' : ''}${w ? ' szw' : ''}${h ? ' szh' : ''}${sel && sel.kind === 'item' && sel.id === it.id ? ' sel' : ''}" data-id="${it.id}" style="left:${it.x}px;top:${it.y}px;--c:${COLORS[it.c || 0]}${w ? `;--w:${w}px` : ''}${h ? `;--h:${h}px` : ''}">${body(it)}${T[it.type]?.hw || ['bus', 'arrow', 'layer', 'frame'].includes(it.type) ? '' : HANDLES}${sz ? SIZERS : ''}</div>`; };
 
   function render() {
-    itemsEl.innerHTML = S.items.map(itemHtml).join('');
+    itemsEl.innerHTML = [...S.items.filter(i => i.type === 'frame'), ...S.items.filter(i => i.type !== 'frame')].map(itemHtml).join('');
     drawEdges(); updTools(); placeMini();
   }
   function elOf(id) { return itemsEl.querySelector(`[data-id="${id}"]`); }
@@ -731,7 +733,7 @@
   root.querySelector('.bd-pal').addEventListener('pointerdown', e => {
     const b = e.target.closest('.bd-pi'); if (!b || e.button > 0) return;
     const en = PALL[+b.dataset.pi]; if (!en) return;
-    pdrag = { type: en.type, text: en.text, n: en.n, props: { ...(en.k ? { k: en.k } : {}), ...(en.c ? { c: en.c } : {}), ...(en.w ? { w: en.w } : {}) }, sx: e.clientX, sy: e.clientY, ghost: null };
+    pdrag = { type: en.type, text: en.text, n: en.n, props: { ...(en.k ? { k: en.k } : {}), ...(en.c ? { c: en.c } : {}), ...(en.w ? { w: en.w } : {}), ...(en.h ? { h: en.h } : {}) }, sx: e.clientX, sy: e.clientY, ghost: null };
   });
   window.addEventListener('pointermove', e => {
     if (!pdrag) return;
@@ -781,7 +783,11 @@
       if (pe || hd || mode === 'link' || e.shiftKey) { drag = { k: 'link', from: it.id, fp: pe ? pe.dataset.port : null, sx: e.clientX, sy: e.clientY, far: 0 }; select({ kind: 'item', id: it.id }); e.preventDefault(); return; }
       const wasSel = sel && sel.kind === 'item' && sel.id === it.id;
       select({ kind: 'item', id: it.id });
-      drag = { k: 'move', id: it.id, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, wasSel, direct: !!e.target.closest('[data-k].pktog'), cell: e.target.closest('[data-k]')?.dataset.k };
+      let kids = [];
+      if (it.type === 'frame') { const fe = elOf(it.id), fw = fe.offsetWidth, fh = fe.offsetHeight;
+        kids = S.items.filter(o => o !== it && o.type !== 'frame' || (o.type === 'frame' && o !== it)).filter(o => { const oe = elOf(o.id); if (!oe) return false; const ow = o.type === 'arrow' ? Math.abs(o.dx ?? 200) : oe.offsetWidth, oh = o.type === 'arrow' ? Math.abs(o.dy ?? 0) : oe.offsetHeight, ox = o.type === 'arrow' ? Math.min(o.x, o.x + (o.dx ?? 200)) : o.x, oy = o.type === 'arrow' ? Math.min(o.y, o.y + (o.dy ?? 0)) : o.y;
+          return ox >= it.x && oy >= it.y && ox + ow <= it.x + fw && oy + oh <= it.y + fh; }).map(o => ({ o, x: o.x, y: o.y })); }
+      drag = { k: 'move', id: it.id, kids, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, moved: false, wasSel, direct: !!e.target.closest('[data-k].pktog'), cell: e.target.closest('[data-k]')?.dataset.k };
       e.preventDefault(); return;
     }
     const eid = edgeG.dataset.eid, ee = S.edges.find(x => x.id === eid); select({ kind: 'edge', id: eid });
@@ -841,7 +847,9 @@
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
       if (!drag.moved) { drag.moved = true; snap(); mini.hidden = true; }
       const it = byId(drag.id); it.x = Math.round((drag.ox + dx / S.view.z) / 5) * 5; it.y = Math.round((drag.oy + dy / S.view.z) / 5) * 5;
-      const el = elOf(it.id); el.style.left = it.x + 'px'; el.style.top = it.y + 'px'; drawEdges();
+      const el = elOf(it.id); el.style.left = it.x + 'px'; el.style.top = it.y + 'px';
+      (drag.kids || []).forEach(k => { k.o.x = k.x + (it.x - drag.ox); k.o.y = k.y + (it.y - drag.oy); const ke = elOf(k.o.id); if (ke) { ke.style.left = k.o.x + 'px'; ke.style.top = k.o.y + 'px'; } });
+      drawEdges();
     } else if (drag.k === 'link') {
       const g = geom(drag.from), p = portPt(drag.from, drag.fp), w = toWorld(e.clientX, e.clientY);
       drag.far = Math.max(drag.far, Math.hypot(dx, dy));
@@ -1108,6 +1116,16 @@
 .ly-t{color:color-mix(in srgb,var(--fg) 88%,var(--accent))}
 .ly-line{display:block;height:0;border-top:2.5px dashed color-mix(in srgb,var(--c) 75%,transparent)}
 .bd-rs.ly{top:50%;left:100%}
+.bd-it.bd-t-frame{pointer-events:none;padding:0}
+.bd-it.bd-t-frame.sel{outline:0;background:none}
+.bd-frame{position:relative;width:520px;min-height:320px;border:2px dashed color-mix(in srgb,var(--c) 75%,transparent);border-radius:14px;background:color-mix(in srgb,var(--c) 3%,transparent);box-sizing:border-box}
+.bd-it.sel .bd-frame{border-style:solid;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.fr-l{position:absolute;left:14px;top:-15px;pointer-events:auto;cursor:move;display:flex;align-items:baseline;gap:8px;padding:4px 12px;border-radius:8px;background:var(--panel);border:2px solid color-mix(in srgb,var(--c) 75%,transparent);font:italic 600 15px var(--sans);color:var(--fg);white-space:nowrap}
+.fr-l small{font:500 11.5px var(--sans);font-style:normal;color:var(--muted)}
+.fr-e{position:absolute;pointer-events:auto;cursor:move}
+.fr-e.t{left:0;right:0;top:-6px;height:12px}.fr-e.b{left:0;right:0;bottom:-6px;height:12px}.fr-e.l{top:0;bottom:0;left:-6px;width:12px}.fr-e.r{top:0;bottom:0;right:-6px;width:12px}
+.bd-t-frame>.bd-sz{pointer-events:auto}
+.bd-it.bd-t-frame.sel>.bd-sz.e,.bd-it.bd-t-frame.sel>.bd-sz.w,.bd-it.bd-t-frame.sel>.bd-sz.s{z-index:3}
 .br-x{display:flex;align-items:center;gap:6px;font:700 13px var(--mono);color:var(--fg)}.br-x svg{width:40px;height:12px;fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .hw.brg{min-width:200px}
 /* 自由改大小 */
@@ -1159,6 +1177,13 @@
 .cr-paper .fd{fill:color-mix(in srgb,var(--c) 18%,var(--panel));stroke:var(--c);stroke-width:2;vector-effect:non-scaling-stroke}
 .cr-paper pre{position:relative;margin:0;padding:28px 10px 8px;font:13px/1.5 var(--sans);white-space:pre-wrap;word-break:break-all;color:var(--fg);max-height:150px;overflow:hidden}
 .cr-paper.ci pre{font:600 12px/1.55 var(--mono);color:var(--c);letter-spacing:.04em}
+.cr-paper svg.cr-sig{position:absolute;inset:auto;left:0;bottom:8px;width:100%;height:40px;overflow:visible}
+.cr-paper.sg pre{font-size:11px;max-height:100px;padding-bottom:0}
+.cr-sig .sq,.cr-svg .sq{fill:none;stroke:var(--fg);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.cr-sig .ln{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 2}
+.cr-sig .seal,.cr-svg .seal{fill:var(--c)}.cr-sig .seal2{fill:none;stroke:#fff;stroke-width:1;stroke-dasharray:1.5 1.5;opacity:.8}
+.cr-sig .ck,.cr-svg .ck{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cr-sig .rb{fill:var(--c);opacity:.85}
 .cr-lock{position:absolute;right:8px;bottom:8px;width:20px;height:22px}.cr-lock svg{width:20px;height:22px}
 .cr-server .cr-svg{width:64px;height:118px}
 .cr-svg .rack{fill:#2b2f36;stroke:var(--c);stroke-width:2}.cr-svg .u{fill:#3d434d;stroke:#1d2026}.cr-svg .led{fill:#22c55e}.cr-svg .led.a{fill:#f59e0b}.cr-svg .vent{stroke:#6b7280;stroke-width:1}.cr-svg .ft{stroke:#2b2f36;stroke-width:3}

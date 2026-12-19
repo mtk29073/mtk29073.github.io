@@ -3462,7 +3462,7 @@ const showView = (() => {
   let loaded = false;
   const load = () => {
     if (loaded || $('v-board').hidden) return; loaded = true;
-    const s = document.createElement('script'); s.src = 'board/board.js?v=06f37c085b';
+    const s = document.createElement('script'); s.src = 'board/board.js?v=569fa5f540';
     s.onerror = () => { loaded = false; $('boardRoot').innerHTML = '<p class="st err" style="padding:14px">載入 board/board.js 失敗：請確認 board 資料夾和網頁放在同一層。</p>'; };
     document.body.appendChild(s);
   };
